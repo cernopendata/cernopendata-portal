@@ -11,7 +11,7 @@ def test_reports_files_but_none_provided():
 
     errors = MissingFiles().validate(release)
 
-    assert errors == ["Record 1: reports having 423 files but none were provided"]
+    assert errors == ["Record 1: reports having 423 files but 0 were provided"]
 
 
 def test_files_provided():
@@ -26,8 +26,13 @@ def test_index_files_count_as_provided():
     release = DummyRelease(
         [
             {
-                "distribution": {"number_files": 1000},
-                "files": [{"uri": "index.json", "type": "index.json"}],
+                "distribution": {"number_files": 2},
+                "file_indices": [
+                    {
+                        "name": "my_file_index",
+                        "files": [{"uri": "/blabla"}, {"uri": "/blabla2"}],
+                    }
+                ],
             }
         ]
     )
@@ -65,4 +70,4 @@ def test_only_offending_entries_flagged():
 
     errors = MissingFiles().validate(release)
 
-    assert errors == ["Record 2: reports having 5 files but none were provided"]
+    assert errors == ["Record 2: reports having 5 files but 0 were provided"]

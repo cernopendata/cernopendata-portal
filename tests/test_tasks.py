@@ -85,7 +85,7 @@ def test_process_eos_dump(app, database, search, location, mock_eos_dump):
         "$schema": app.extensions["invenio-jsonschemas"].path_to_url(
             "records/record-v1.0.0.json"
         ),
-        "recid": "1114",
+        "recid": "alice-1114",
         "date_published": "2024",
         "experiment": ["ALICE"],
         "publisher": "CERN Open Data Portal",
@@ -111,7 +111,7 @@ def test_process_eos_dump(app, database, search, location, mock_eos_dump):
         mapping_id = _path_to_id(path)
         assert search.exists(index=mapping_index, id=mapping_id)
         result = search.get(index=mapping_index, id=mapping_id)
-        assert result["_source"]["recid"] == "1114"
+        assert result["_source"]["recid"] == "alice-1114"
         assert "last_accessed" in result["_source"]
 
         # Verify dark_file was added to dark-files index
@@ -142,7 +142,7 @@ def test_process_eos_dump(app, database, search, location, mock_eos_dump):
         assert not search.exists(index=dark_index, id=dark_file_id)
         assert search.exists(index=mapping_index, id=dark_file_id)
         result = search.get(index=mapping_index, id=dark_file_id)
-        assert result["_source"]["recid"] == "1114"
+        assert result["_source"]["recid"] == "alice-1114"
 
 
 def test_process_eos_dump_last_accessed_update(app, search, mock_eos_dump):

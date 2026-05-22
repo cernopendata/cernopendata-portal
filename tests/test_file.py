@@ -141,8 +141,8 @@ def test_file(app, database, search, monkeypatch):
         PersistentIdentifier.get("oai", f"oai:cernopendata.cern:{data['recid']}")
 
 
-@pytest.mark.parametrize("recid,use_logger", [("1115", False), ("1116", True)])
-def test_delete_record_already_gone(app, database, recid, use_logger):
+@pytest.mark.parametrize("recid", ["1115", "1116"])
+def test_delete_record_already_gone(app, database, recid):
     """Deleting a record whose record and OAI PID are already gone."""
     data = {
         "$schema": app.extensions["invenio-jsonschemas"].path_to_url(
@@ -166,11 +166,8 @@ def test_delete_record_already_gone(app, database, recid, use_logger):
     )
     database.session.commit()
 
-    logger = MagicMock() if use_logger else None
-    delete_record(pid, "recid", logger=logger)
+    delete_record(pid, "recid")
     database.session.commit()
 
-    if use_logger:
-        assert logger.warning.call_count == 2
     with pytest.raises(PIDDoesNotExistError):
         PersistentIdentifier.get("recid", data["recid"])

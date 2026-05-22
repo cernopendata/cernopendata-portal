@@ -135,7 +135,7 @@ install_requires = [
     # Automatically pin XRootD consistently with Dockerfile
     "xrootd" + xrootd_version(),
     "gevent==25.8.2",
-    "greenlet==3.2.2",
+    "greenlet>=3.5.6,<4",
     "zope.event==5.0",
     "zope.interface==7.2",
     "flask-babel==4.0.0",

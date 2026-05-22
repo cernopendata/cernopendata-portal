@@ -7,7 +7,7 @@ from cernopendata.modules.releases.validations.recid import ValidRecid
 
 
 class DummyRelease:
-    def __init__(self, records, experiment="CMS", status="DRAFT", max_recid=0):
+    def __init__(self, records, experiment="cms", status="DRAFT", max_recid=0):
         self.records = records
         self.experiment = experiment
         self.status = ReleaseStatus[status].value
@@ -19,39 +19,61 @@ def test_validator_recid_fix():
     release = DummyRelease(
         [
             {"title": "no recid"},
-            {"recid": "CMS-42"},
-            {"recid": "CMS-7"},
+            {"recid": "cms-42"},
+            {"recid": "cms-7"},
             {"recid": "80000"},
             {"recid": "90000"},
             {"recid": "garbage"},
         ]
     )
     with patch.object(validator, "next_recid_start", return_value=100), patch.object(
-        validator, "_duplicate_pids", return_value=["CMS-7", "90000"]
+        validator, "_duplicate_pids", return_value=["cms-7", "90000"]
     ), patch.object(validator, "_numeric_collisions", return_value=[]):
         errors = validator.fix(release)
 
     assert errors == []
     assert [record["recid"] for record in release.records] == [
-        "CMS-100",
-        "CMS-42",
-        "CMS-101",
-        "CMS-80000",
-        "CMS-102",
-        "CMS-103",
+        "cms-100",
+        "cms-42",
+        "cms-101",
+        "cms-80000",
+        "cms-102",
+        "cms-103",
     ]
     assert release.max_recid == 103
 
 
-def test_validator_recid_validate():
+@pytest.mark.parametrize(
+    ("record", "existing_pids", "expected_error"),
+    [
+        ({"recid": "cms-93950"}, [], None),
+        ({"recid": "cms-93950"}, ["cms-93950"], "already registered"),
+        ({"recid": "cms-93950", "version": 2}, ["cms-93950-v1"], None),
+        ({"recid": "cms-93950", "version": 2}, [], "previous version"),
+        (
+            {"recid": "cms-93950", "version": 2},
+            ["cms-93950-v1", "cms-93950-v2"],
+            "version 'cms-93950-v2' is already registered",
+        ),
+    ],
+)
+def test_validator_recid_validates_version_history(
+    record, existing_pids, expected_error
+):
     validator = ValidRecid()
-    release = DummyRelease([{"recid": "CMS-5"}, {"recid": "80000"}])
-    with patch.object(validator, "_duplicate_pids", return_value=[]), patch.object(
-        validator, "_numeric_collisions", return_value=[]
-    ):
+    release = DummyRelease([record])
+    with patch(
+        "cernopendata.modules.releases.validations.pid.PersistentIdentifier"
+    ) as mock_pid:
+        mock_pid.query.filter.return_value.all.return_value = [
+            MagicMock(pid_value=pid) for pid in existing_pids
+        ]
         errors = validator.validate(release)
-    assert any("80000" in error and "does not match" in error for error in errors)
-    assert not any("CMS-5" in error for error in errors)
+
+    if expected_error:
+        assert any(expected_error in error for error in errors)
+    else:
+        assert errors == []
 
 
 @pytest.mark.parametrize(
@@ -79,14 +101,14 @@ def test_validator_recid_next_recid_start(
 
 def test_validator_recid_fix_numeric_collision():
     validator = ValidRecid()
-    release = DummyRelease([{"recid": "CMS-1"}, {"recid": "CMS-42"}])
+    release = DummyRelease([{"recid": "cms-1"}, {"recid": "cms-42"}])
     with patch.object(validator, "next_recid_start", return_value=100), patch.object(
         validator, "_duplicate_pids", return_value=[]
-    ), patch.object(validator, "_numeric_collisions", return_value=[(0, "CMS-1", "1")]):
+    ), patch.object(validator, "_numeric_collisions", return_value=[(0, "cms-1", "1")]):
         errors = validator.fix(release)
 
     assert errors == []
-    assert [record["recid"] for record in release.records] == ["CMS-100", "CMS-42"]
+    assert [record["recid"] for record in release.records] == ["cms-100", "cms-42"]
     assert release.max_recid == 100
 
 
@@ -101,3 +123,10 @@ def test_validator_recid_numeric_collision():
         mock_pid.query.filter.return_value.all.return_value = [MagicMock(pid_value="1")]
         collisions = validator._numeric_collisions(release)
     assert collisions == [(0, "atlas-1", "1")]
+
+
+def test_validator_recid_versioned_record_skips_base_collision_check():
+    validator = ValidRecid()
+    release = DummyRelease([{"recid": "93950", "version": 1}])
+
+    assert validator._numeric_collisions(release) == []
