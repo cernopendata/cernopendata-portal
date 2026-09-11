@@ -45,6 +45,8 @@ from flask_login import current_user, login_required
 from invenio_db import db
 from werkzeug.utils import secure_filename
 
+from cernopendata.modules.records.latex import clean_latex_title
+
 from .api import Release
 from .models import ReleaseStatus
 from .tasks import publish_release, rollback_release, stage_release
@@ -1037,6 +1039,7 @@ def preview_record():
     data = request.json
     if not data or not isinstance(data, dict):
         return jsonify({"error": "Invalid JSON payload"}), 400
+    cleaned_title = clean_latex_title(data.get("title", "Untitled record"))
     return {
         "html": render_template(
             [
@@ -1044,7 +1047,7 @@ def preview_record():
             ],
             pid=data.get("recid", ""),
             record=data,
-            title=data.get("title", "Untitled record") + " | CERN Open Data Portal",
+            title=cleaned_title + " | CERN Open Data Portal",
         )
     }
 
@@ -1056,11 +1059,12 @@ def preview_document():
     data = request.json
     if not data or not isinstance(data, dict):
         return jsonify({"error": "Invalid JSON payload"}), 400
+    cleaned_title = clean_latex_title(data.get("title", "Untitled document"))
     return {
         "html": render_template(
             ["cernopendata_records_ui/docs/detail.html"],
             pid=data.get("slug", ""),
             record=data,
-            title=data.get("title", "Untitled document") + " | CERN Open Data Portal",
+            title=cleaned_title + " | CERN Open Data Portal",
         )
     }
