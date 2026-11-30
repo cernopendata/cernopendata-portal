@@ -231,7 +231,6 @@ CMD uwsgi \
         --master \
         --max-requests ${UWSGI_MAX_REQUESTS} \
         --max-worker-lifetime ${UWSGI_MAX_WORKER_LIFETIME} \
-        --memory-report \
         --module ${UWSGI_WSGI_MODULE} \
         --need-app \
         --processes ${UWSGI_PROCESSES} \

@@ -361,8 +361,10 @@
             {% if step.get("output_dataset") %}
                 Output dataset: {{ step.output_dataset }}<br>
             {% endif %}
-            {% if step.get("note") %}
+            {% if step.note is mapping %}
                 Note: {{ step.note.get("description", "") | safe }}<br>
+            {% elif step.note is string %}
+                Note: {{ step.note | safe }}<br>
             {% endif %}
 
             {% if step.get("description") %}
