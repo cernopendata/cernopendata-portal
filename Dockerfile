@@ -51,6 +51,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # hadolint ignore=DL3008
 RUN apt-get update && \
+    apt-get upgrade --yes && \
     apt-get install --yes --no-install-recommends \
         cmake \
         libgfal2-dev \
@@ -110,6 +111,7 @@ USER root
 ENV GFAL_PYTHONBIN=/usr/bin/python3
 # hadolint ignore=DL3008
 RUN apt-get update && \
+    apt-get upgrade --yes && \
     apt-get install --yes --no-install-recommends \
         gfal2-plugin-http \
         gfal2-util-scripts \
@@ -200,6 +202,11 @@ RUN git config --global url.https://github.com/.insteadOf git://github.com/ && \
 # Create instance
 RUN scripts/create-instance.sh
 
+USER root
+# Let's clean up a little bit. It would be even better if these libraries were only installed on the builder image
+RUN apt-get --yes purge autotools-dev dpkg-dev libmariadb-dev xtrans-dev libxml2-dev libmount-dev libssl-dev libyaml-dev
+USER ${INVENIO_USER_ID}
+
 # Configure uWSGI
 ARG UWSGI_BUFFER_SIZE=8192
 ENV UWSGI_BUFFER_SIZE ${UWSGI_BUFFER_SIZE:-8192}
@@ -231,7 +238,6 @@ CMD uwsgi \
         --master \
         --max-requests ${UWSGI_MAX_REQUESTS} \
         --max-worker-lifetime ${UWSGI_MAX_WORKER_LIFETIME} \
-        --memory-report \
         --module ${UWSGI_WSGI_MODULE} \
         --need-app \
         --processes ${UWSGI_PROCESSES} \
