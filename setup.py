@@ -58,7 +58,7 @@ tests_require = [
     "pycodestyle>=2.4.0",
     "pytest-cache>=1.0",
     "pytest-cov==4.1.0",
-    "pytest==7.4.4",
+    "pytest>=9.0.0,<10.0.0",
     "aiosmtpd>=1.4.6",
     "email-validator>=2.3.0,<3.0.0",
 ]
@@ -105,7 +105,6 @@ install_requires = [
     "invenio-stats>=5.1.0,<6.0.0",
     "jupyter-client==7.1.0",
     "invenio-jsonschemas>=2.0.0,<3.0.0",
-    "pluggy==0.13.1",
     # Version 3.3.1 rolls back the changes of 3.2.0 :(. Waiting for at least 3.4...
     "invenio-oaiserver==3.2.0",
     # Custom Invenio `postgresql` bundle
@@ -135,7 +134,7 @@ install_requires = [
     # Automatically pin XRootD consistently with Dockerfile
     "xrootd" + xrootd_version(),
     "gevent==25.8.2",
-    "greenlet==3.2.2",
+    "greenlet>=3.5.6,<4",
     "zope.event==5.0",
     "zope.interface==7.2",
     "flask-babel==4.0.0",
