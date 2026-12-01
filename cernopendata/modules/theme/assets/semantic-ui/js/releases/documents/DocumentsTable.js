@@ -117,6 +117,7 @@ export default function DocumentsTable({
             <Table.Row>
               <Table.HeaderCell collapsing>#</Table.HeaderCell>
               <Table.HeaderCell>Slug / Path</Table.HeaderCell>
+              <Table.HeaderCell>Version</Table.HeaderCell>
               <Table.HeaderCell>Title</Table.HeaderCell>
               <Table.HeaderCell>Type</Table.HeaderCell>
               <Table.HeaderCell collapsing>Actions</Table.HeaderCell>
@@ -125,7 +126,7 @@ export default function DocumentsTable({
           <Table.Body>
             {visible.length === 0 ? (
               <Table.Row>
-                <Table.Cell colSpan="5" textAlign="center">
+                <Table.Cell colSpan="6" textAlign="center">
                   No documents in this release.
                 </Table.Cell>
               </Table.Row>
@@ -142,6 +143,9 @@ export default function DocumentsTable({
                     <Table.Cell className="no-glossary">
                       {doc.slug || "—"}
                     </Table.Cell>
+                    <Table.Cell className="no-glossary">
+                      {doc.version || "—"}
+                    </Table.Cell>
                     <Table.Cell>{doc.title || "—"}</Table.Cell>
                     <Table.Cell>{doc.type?.primary || "—"}</Table.Cell>
                     <Table.Cell collapsing>
@@ -150,7 +154,11 @@ export default function DocumentsTable({
                         onDelete={() => setDeletingDoc(doc)}
                         editDisabled={editDisabled}
                         viewDisabled={viewDisabled}
-                        viewHref={doc.slug ? `/docs/${doc.slug}` : undefined}
+                        viewHref={
+                          doc.slug
+                            ? `/docs/${doc.slug}${doc.version != null ? `-v${doc.version}` : ""}`
+                            : undefined
+                        }
                       />
                     </Table.Cell>
                   </Table.Row>,
@@ -174,6 +182,7 @@ export default function DocumentsTable({
                           <Icon name="copy outline" />
                         </Button>
                       </Table.Cell>
+                      <Table.Cell />
                       <Table.Cell className="no-glossary">
                         {image.filename}
                       </Table.Cell>

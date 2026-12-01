@@ -72,6 +72,7 @@ def test_subscribe(app, database, staged_record):
 def test_send_email(app, database, smtp_server, staged_record):
     """Tests sending an email"""
     record_id = staged_record["record_id"]
+    recid = staged_record["recid"]
     request = Request.create(record_id)
     database.session.add(request)
     database.session.commit()
@@ -85,8 +86,8 @@ def test_send_email(app, database, smtp_server, staged_record):
         data = captured_email["data"]
         assert b"[CERN Open Data]" in data
         assert b"Dummy file" in data
-        assert b"record 1114" in data
-        assert b"/record/1114" in data
+        assert f"record {recid}".encode() in data
+        assert f"/record/{recid}".encode() in data
 
 
 def test_mark_as_completed_notifies_each_subscriber(

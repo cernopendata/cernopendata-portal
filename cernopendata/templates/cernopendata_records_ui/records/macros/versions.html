@@ -1,0 +1,40 @@
+{# Box listing the versions of an entry, with the date each one was created.
+
+   `pid_type` is the type of the identifier of the entry ('recid', 'docid' or
+   'termid'), which is also the name of its invenio_records_ui endpoint, and
+   `entry_id` is the identifier without the version suffix: the recid of a
+   record, the slug of a document or the anchor of a glossary term.
+
+   The version being displayed is listed too, but without a link. Nothing is
+   rendered when the entry only has one version.
+#}
+{% macro versions_box(record, pid_type, entry_id) %}
+{% set version_index = record.get('_versions', {}).get('index', 1) %}
+{% set is_latest = record.get('_versions', {}).get('is_latest', true) %}
+{# The first and latest version is the only one, so there is nothing to look
+   up: a newer version would have cleared 'is_latest' on this record. This
+   keeps the entries that are not versioned free of any extra query. #}
+{% set versions = [] if version_index == 1 and is_latest
+                  else entry_versions(pid_type, entry_id, record.id) %}
+{% if versions | length > 1 %}
+<div class="ui message">
+  <h3>Versions</h3>
+  <ul>
+    {% for version in versions %}
+    <li>
+      {% if version.is_current %}
+      Version {{ version.index }} <em>(this one)</em>
+      {% else %}
+      <a href="{{ url_for('invenio_records_ui.' + pid_type, pid_value=version.pid_value) }}">
+        Version {{ version.index }}
+      </a>
+      {% endif %}
+      {% if version.created %}
+      <small>&mdash; {{ version.created.strftime('%d %B %Y') }}</small>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endmacro %}
