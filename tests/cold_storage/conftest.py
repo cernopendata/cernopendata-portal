@@ -54,14 +54,16 @@ def record_factory(app, database, storage_paths, setup_location):
     """Creates a record"""
 
     def _create(record_data):
-        record_id, hot_paths, cold_paths, record_dict = build_record_with_files(
+        _, hot_paths, cold_paths, record_dict = build_record_with_files(
             app, storage_paths, record_data
         )
         record = create_record(record_dict, False)
         record.commit()
         database.session.commit()
+        # The recid of the record is not the one given in the fixture: it gets
+        # prefixed with the experiment when the record is created.
         return {
-            "id": record_id,
+            "id": record["recid"],
             "hot_paths": hot_paths,
             "cold_paths": cold_paths,
             "record_obj": record,
