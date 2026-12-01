@@ -28,6 +28,115 @@ body {
 }
 
 .detail-page {
+    // Box with the versions of an entry, floating at the top right of the
+    // page. It does not reuse `ui segment`, which `.detail-page` strips of its
+    // border and shadow just below, nor `ui message`, whose padding is far too
+    // generous for a list this dense.
+    .versions-box {
+        float: right;
+        // The `Modify entry` button of a curator is floated right above the
+        // box; without this the box is squeezed in next to it instead of
+        // sitting under it.
+        clear: right;
+        width: 18em;
+        max-width: 100%;
+        margin: 0.5em 0 1.5em 1.5em;
+        border: 1px solid $light-grey;
+        border-radius: 3px;
+        background-color: $white;
+        font-size: 0.95em;
+        line-height: 1.4;
+
+        .versions-box-header {
+            padding: 0.6em 1em;
+            border-bottom: 1px solid $light-grey;
+            background-color: rgba(0, 0, 0, .03);
+            font-weight: $font-heavy;
+            color: $dark-blue;
+        }
+
+        .versions-box-list {
+            // The macro lists at most a handful of versions, so the box has no
+            // need to scroll.
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .versions-box-item {
+            padding: 0.5em 1em;
+            border-bottom: 1px solid rgba(0, 0, 0, .05);
+
+            &:last-child {
+                border-bottom: none;
+            }
+
+            &.current {
+                background-color: lighten($light-blue, 35%);
+            }
+        }
+
+        .versions-box-line {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.75em;
+        }
+
+        .versions-box-name {
+            font-weight: $font-heavy;
+        }
+
+        .versions-box-date {
+            flex-shrink: 0;
+            color: $dark-grey;
+            font-size: 0.85em;
+            white-space: nowrap;
+        }
+
+        .versions-box-doi {
+            color: $dark-grey;
+            font-size: 0.85em;
+            word-break: break-all;
+        }
+
+        .versions-box-state {
+            margin-top: 0.25em;
+
+            .ui.label {
+                // Semantic sizes its labels from the root font size, which is
+                // larger than the text of this box.
+                font-size: 0.7em;
+            }
+        }
+
+        // Marks the versions left out between the newest ones and the version
+        // being displayed, when that one is older than all of them.
+        .versions-box-gap {
+            padding: 0 1em 0.2em;
+            border-bottom: 1px solid rgba(0, 0, 0, .05);
+            color: $dark-grey;
+            text-align: center;
+            line-height: 1;
+        }
+
+        .versions-box-more {
+            padding: 0.5em 1em;
+            border-top: 1px solid $light-grey;
+            background-color: rgba(0, 0, 0, .03);
+            color: $dark-grey;
+            font-size: 0.85em;
+        }
+
+        // Semantic UI calls anything narrower than this a mobile screen, where
+        // a floated box of a fixed width would leave the text in a sliver.
+        @media only screen and (max-width: 767px) {
+            float: none;
+            width: auto;
+            margin: 0 0 1.5em 0;
+        }
+    }
+
     .ui.segment {
         font-weight: $font-light;
         border: none;
@@ -52,6 +161,10 @@ body {
         hr {
             border: none;
             border-top: 1px solid rgba(0,0,0,.1);
+            // A block that establishes a formatting context may not overlap a
+            // float, so the rule stops at the versions box instead of being
+            // drawn across it.
+            overflow: hidden;
         }
 
         strong {

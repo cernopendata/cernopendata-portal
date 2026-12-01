@@ -108,11 +108,13 @@ def test_stage_rejected_without_cold_files(
     )
     record.commit()
     database.session.commit()
+    # The recid of the record gets prefixed with the experiment on creation.
+    record_recid = record["recid"]
     requests_count = RequestMetadata.query.count()
     with patch("cernopendata.modules.records.utils.RecordIndexer"):
         with patch("cernopendata.modules.records.utils.record_stage") as signal_mock:
             result = client.post(
-                f"/record/{recid}/stage",
+                f"/record/{record_recid}/stage",
                 data=json.dumps({}),
                 content_type="application/json",
             )
@@ -122,6 +124,6 @@ def test_stage_rejected_without_cold_files(
             assert not signal_mock.send.called
             assert RequestMetadata.query.count() == requests_count
 
-    pid = PersistentIdentifier.get("recid", recid)
+    pid = PersistentIdentifier.get("recid", record_recid)
     stored_record = RecordFilesWithIndex.get_record(pid.object_uuid)
     assert stored_record["availability"] == RecordAvailability.ONLINE.value

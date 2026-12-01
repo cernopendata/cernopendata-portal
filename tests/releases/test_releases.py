@@ -668,7 +668,9 @@ def test_rollback_with_documents(mocker):
 
     r.rollback(MagicMock())
 
-    mock_pid_get.assert_called_with("docid", "my-doc")
+    # The concept PID keeps pointing to the first version, so the rollback
+    # removes the PID of the version being released.
+    mock_pid_get.assert_called_with("docid", "my-doc-v1")
     mock_delete_doc.assert_called_once()
 
 

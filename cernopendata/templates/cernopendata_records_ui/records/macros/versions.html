@@ -1,0 +1,90 @@
+{# Box listing the versions of an entry, with the date each one was created.
+
+   `pid_type` is the type of the identifier of the entry ('recid', 'docid' or
+   'termid'), which is also the name of its invenio_records_ui endpoint, and
+   `entry_id` is the identifier without the version suffix: the recid of a
+   record, the slug of a document or the anchor of a glossary term.
+
+   The box floats to the right of the entry, so it is called at the top of the
+   body of the page, after the `Modify entry` button when there is one, and the
+   text of the entry flows around it. On a narrow screen it stops floating and
+   takes the full width.
+
+   Only the newest `MAX_VERSIONS` versions are listed, so that an entry with a
+   long history does not grow a box taller than the entry itself. The version
+   being displayed is always listed, highlighted and without a link, even when
+   it is old enough to fall outside of that window. Nothing is rendered when
+   the entry only has one version.
+#}
+{% set MAX_VERSIONS = 5 %}
+{% macro versions_box(record, pid_type, entry_id) %}
+{% set version_index = record.get('_versions', {}).get('index', 1) %}
+{% set is_latest = record.get('_versions', {}).get('is_latest', true) %}
+{# The first and latest version is the only one, so there is nothing to look
+   up: a newer version would have cleared 'is_latest' on this record. This
+   keeps the entries that are not versioned free of any extra query. #}
+{% set versions = [] if version_index == 1 and is_latest
+                  else entry_versions(pid_type, entry_id, record.id) %}
+{% if versions | length > 1 %}
+{# Newest first: that is the version a reader is most often looking for. #}
+{% set ordered = versions | reverse | list %}
+{% set newest = ordered[:MAX_VERSIONS] %}
+{# At most one element: the version being displayed, when it did not make it
+   into the window of the newest ones. #}
+{% set current_below = ordered[MAX_VERSIONS:] | selectattr('is_current') | list %}
+{% set shown = newest | length + current_below | length %}
+{% set hidden = ordered | length - shown %}
+<div class="versions-box">
+  <div class="versions-box-header">Versions</div>
+  <ul class="versions-box-list">
+    {% for version in newest %}
+    {{ version_row(version, pid_type) }}
+    {% endfor %}
+    {% for version in current_below %}
+    <li class="versions-box-gap" aria-hidden="true">&ctdot;</li>
+    {{ version_row(version, pid_type) }}
+    {% endfor %}
+  </ul>
+  {% if hidden > 0 %}
+  <div class="versions-box-more">
+    {{ hidden }} older version{{ 's' if hidden != 1 }} not shown
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{# One row of the box: the name of the version and the date it was created,
+   plus its DOI when it has one. The version being displayed is highlighted
+   and carries no link, so that the highlight is not the only thing saying
+   which version this is.
+
+   A version that is still waiting in a release reaches this macro only for
+   the curators who may open it, and is marked as unpublished for them, with
+   a link to the release it is waiting in. #}
+{% macro version_row(version, pid_type) %}
+<li class="versions-box-item{{ ' current' if version.is_current }}"
+    {%- if version.is_current %} aria-current="true"{% endif %}>
+  <div class="versions-box-line">
+    {% if version.is_current %}
+    <span class="versions-box-name">Version {{ version.index }}</span>
+    {% else %}
+    <a class="versions-box-name"
+       href="{{ url_for('invenio_records_ui.' + pid_type, pid_value=version.pid_value) }}">Version {{ version.index }}</a>
+    {% endif %}
+    {% if version.created %}
+    <span class="versions-box-date">{{ version.created.strftime('%d %b %Y') }}</span>
+    {% endif %}
+  </div>
+  {% if version.prerelease %}
+  <div class="versions-box-state">
+    {# '/releases/<experiment>/<id>', the same path the warning on the page of
+       a staged record links to. #}
+    <a class="ui tiny orange label" href="/releases/{{ version.prerelease }}">Unpublished</a>
+  </div>
+  {% endif %}
+  {% if version.doi %}
+  <div class="versions-box-doi">{{ version.doi }}</div>
+  {% endif %}
+</li>
+{% endmacro %}

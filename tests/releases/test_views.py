@@ -1892,3 +1892,112 @@ def test_delete_item_identifier_mismatch_returns_409_without_locking(
     assert "Reload the page" in response.get_json()["error"]
     mock_get_release.assert_called_once()
     mock_release.remove_item.assert_not_called()
+
+
+@pytest.fixture
+def curator_of_cms():
+    """Make the logged in user a curator of CMS."""
+    with patch(
+        "cernopendata.modules.releases.views.curator_experiments",
+        return_value={"curator_experiments": ["cms"]},
+    ):
+        yield
+
+
+def _entry_in_release(status, **entries):
+    """Return the metadata of a release holding the given entries."""
+    return MagicMock(
+        id=7,
+        status=status,
+        records=entries.get("records", []),
+        documents=entries.get("documents", []),
+    )
+
+
+@pytest.fixture
+def existing_entry():
+    """Make the entry of the request exist, as a CMS entry."""
+    record = {"recid": "cms-1234", "slug": "doc-a", "experiment": ["CMS"], "version": 1}
+    with patch(
+        "cernopendata.modules.releases.views.PersistentIdentifier.get",
+        return_value=MagicMock(object_uuid="uuid"),
+    ), patch(
+        "cernopendata.modules.releases.views.RecordFilesWithIndex.get_record",
+        return_value=MagicMock(dumps=lambda: dict(record), **{"get": record.get}),
+    ):
+        yield record
+
+
+@pytest.mark.parametrize(
+    "id_field, entry_id, entries",
+    [
+        ("recid", "cms-1234", {"records": [{"recid": "cms-1234", "version": 2}]}),
+        ("docid", "doc-a", {"documents": [{"slug": "doc-a", "version": 2}]}),
+    ],
+)
+@patch("cernopendata.modules.releases.views.Release.create")
+@patch("cernopendata.modules.releases.views.Release.list_releases")
+def test_create_from_entry_reuses_the_release_of_the_entry(
+    mock_list_releases,
+    mock_create,
+    id_field,
+    entry_id,
+    entries,
+    logged_in_client,
+    curator_of_cms,
+    existing_entry,
+):
+    """An entry that is already in an unpublished release goes back to it.
+
+    The identifier of a document is its slug, not the "docid" of its PID, so
+    looking the entries up by the type of the PID never found a document and a
+    new release was created for every visit.
+    """
+    mock_list_releases.return_value = [
+        _entry_in_release(views.ReleaseStatus.STAGED, **entries)
+    ]
+
+    response = logged_in_client.get(
+        f"/releases/create_from_entry/{id_field}/{entry_id}"
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/releases/cms/7"
+    mock_create.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "id_field, entry_id, entries",
+    [
+        ("recid", "cms-1234", {"records": [{"recid": "cms-1234", "version": 2}]}),
+        ("docid", "doc-a", {"documents": [{"slug": "doc-a", "version": 2}]}),
+    ],
+)
+@patch("cernopendata.modules.releases.views.Release.create")
+@patch("cernopendata.modules.releases.views.Release.list_releases")
+def test_create_from_entry_ignores_published_releases(
+    mock_list_releases,
+    mock_create,
+    id_field,
+    entry_id,
+    entries,
+    logged_in_client,
+    curator_of_cms,
+    existing_entry,
+):
+    """A release that is published is done, so the entry gets a new one."""
+    mock_list_releases.return_value = [
+        _entry_in_release(views.ReleaseStatus.PUBLISHED, **entries)
+    ]
+    mock_create.return_value = MagicMock(_metadata=MagicMock(id=9))
+
+    response = logged_in_client.get(
+        f"/releases/create_from_entry/{id_field}/{entry_id}"
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/releases/cms/9"
+    collection = "records" if id_field == "recid" else "documents"
+    entry = mock_create.call_args.kwargs[collection][0]
+    assert entry["version"] == 2
+    assert entry["_versions"] == {"index": 2, "is_latest": True}

@@ -128,7 +128,8 @@ def _create_cold_record(app, database, storage_paths, record_factory, recid):
         "title": "Cold Record",
         "file_specs": _reload_file_specs(recid),
     }
-    record = record_factory(record_data)["record_obj"]
+    created = record_factory(record_data)
+    record = created["record_obj"]
     version_ids = [record_file["version_id"] for record_file in record["_files"]]
     for file_index in record["_file_indices"]:
         version_ids += [
@@ -150,7 +151,7 @@ def _create_cold_record(app, database, storage_paths, record_factory, recid):
             "file_specs": _reload_file_specs(recid),
         },
     )
-    return PersistentIdentifier.get("recid", recid), update_data
+    return PersistentIdentifier.get("recid", created["id"]), update_data
 
 
 def test_update_record_preserves_cold_tags(

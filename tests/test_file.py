@@ -171,6 +171,6 @@ def test_delete_record_already_gone(app, database, recid, use_logger):
     database.session.commit()
 
     if use_logger:
-        assert logger.warning.call_count == 2
+        assert logger.warning.call_count == 1
     with pytest.raises(PIDDoesNotExistError):
         PersistentIdentifier.get("recid", data["recid"])

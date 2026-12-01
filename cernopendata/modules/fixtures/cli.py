@@ -23,11 +23,13 @@ import importlib.resources
 import json
 import logging
 import os
+import re
 import time
 import uuid
 from os.path import exists, isdir
 
 import click
+from deepdiff import DeepDiff
 from flask import current_app
 from flask.cli import with_appcontext
 from invenio_db import db
@@ -35,11 +37,11 @@ from invenio_files_rest.models import BucketTag, FileInstance, ObjectVersion
 from invenio_indexer.api import RecordIndexer
 from invenio_pidstore.errors import PIDDoesNotExistError
 from invenio_pidstore.models import PersistentIdentifier
-from invenio_records import Record
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm.attributes import flag_modified
 
 from cernopendata.api import FileIndexMetadata, MultiURIFileObject, RecordFilesWithIndex
+from cernopendata.modules.records.api import OpenDataRecord, prefixed_recid
 from cernopendata.modules.records.minters.docid import cernopendata_docid_minter
 from cernopendata.modules.records.minters.recid import cernopendata_recid_minter
 from cernopendata.modules.records.minters.termid import cernopendata_termid_minter
@@ -49,6 +51,7 @@ MODE_OPTIONS = [
     "replace",
     "insert-or-replace",
     "insert-or-skip",
+    "new-version-or-skip",
     "delete",
     "delete-or-skip",
 ]
@@ -114,7 +117,7 @@ def _handle_record_files(record, data, logger=None, cold_tags=None):
         else:
             # If the record doesn't have any files, it should be online
             record["availability"] = "online"
-        return
+        return True
     data["_file_indices"] = []
     record["_file_indices"] = []
     if "files" in data:
@@ -142,9 +145,7 @@ def _handle_record_files(record, data, logger=None, cold_tags=None):
 
                 real_files.append(file)
                 try:
-                    obj = MultiURIFileObject.create_version(
-                        record.bucket, filename, f.id
-                    )
+                    obj = MultiURIFileObject.create(record.bucket, filename, f.id)
                     record_file = MultiURIFileObject(obj, {})
                     record_file.restore_cold_tags(cold_tags)
                     file_info = {
@@ -186,22 +187,41 @@ def _handle_record_files(record, data, logger=None, cold_tags=None):
         record.file_indices.flush()
         data["_file_indices"] = record["_file_indices"]
     record.check_availability()
+    return True
 
 
 def create_record(data, skip_files, logger=None):
     """Creates a new record."""
     id = uuid.uuid4()
+    record = RecordFilesWithIndex.create(
+        data, id_field="recid", id_=id, with_bucket=not skip_files
+    )
     cernopendata_recid_minter(id, data)
-    record = RecordFilesWithIndex.create(data, id_=id, with_bucket=not skip_files)
     if not skip_files:
-        _handle_record_files(record, data, logger)
+        if not _handle_record_files(record, data, logger):
+            return None
 
     return record
+
+
+def _entry_identity(record):
+    """Return the fields that identify an entry and its version.
+
+    The fixture files do not carry them (the recid of a record, for instance,
+    is prefixed with the experiment only once the record is created), so they
+    have to be kept from the entry that is being updated.
+    """
+    keys = ["_concept_parent", "_id_field", "_versions", "version"]
+    id_field = record.get("_id_field")
+    if id_field:
+        keys.append(id_field)
+    return {key: record[key] for key in keys if key in record}
 
 
 def update_record(pid, data, skip_files, logger=None):
     """Updates the given record."""
     record = RecordFilesWithIndex.get_record(pid.object_uuid)
+    identity = _entry_identity(record)
     file_keys = ["files", "_files", "file_indices", "_file_indices"]
     availability_keys = ["availability", "_availability_details"]
     cold_tags = None
@@ -223,11 +243,51 @@ def update_record(pid, data, skip_files, logger=None):
         record.update({k: v for k, v in data.items() if k not in file_keys})
     else:
         record.update(data)
+    record.update(identity)
     if not skip_files:
         _handle_record_files(record, data, logger, cold_tags)
         record.update(data)
+        record.update(identity)
         db.session.commit()
     return record
+
+
+def _delete_pid(pid_field, pid_value):
+    """Deletes a single PID, if it still exists."""
+    logger = setup_cli_logger()
+    try:
+        db.session.delete(PersistentIdentifier.get(pid_field, pid_value))
+    except PIDDoesNotExistError:
+        logger.warning(f"No {pid_field} PID '{pid_value}'; nothing to remove.")
+
+
+def _delete_entry_pids(pid, pid_field, with_oai=False):
+    """Deletes the PIDs of the version of the entry that `pid` points to.
+
+    The concept PIDs (the ones without the '-v<version>' suffix) are shared by
+    all the versions of an entry, so they are only removed when they are still
+    pointing to the version that is being deleted.
+    """
+    logger = setup_cli_logger()
+    version_value = str(pid.pid_value)
+    concept_value = re.sub(r"-v\d+$", "", version_value)
+    object_uuid = pid.object_uuid
+
+    values = [version_value]
+    if concept_value != version_value:
+        try:
+            concept_pid = PersistentIdentifier.get(pid_field, concept_value)
+            if concept_pid.object_uuid == object_uuid:
+                values.append(concept_value)
+        except PIDDoesNotExistError:
+            logger.warning(
+                f"No concept {pid_field} PID '{concept_value}'; nothing to remove."
+            )
+
+    for value in values:
+        _delete_pid(pid_field, value)
+        if with_oai:
+            _delete_pid("oai", f"oai:cernopendata.cern:{value}")
 
 
 def delete_record(pid, pid_field, logger=None):
@@ -246,61 +306,51 @@ def delete_record(pid, pid_field, logger=None):
                 "removing the orphaned PID."
             )
 
-    pid = PersistentIdentifier.get(pid_field, str(pid.pid_value))
-    db.session.delete(pid)
-    try:
-        oai_pid = PersistentIdentifier.get(
-            "oai", f"oai:cernopendata.cern:{pid.pid_value}"
-        )
-        db.session.delete(oai_pid)
-    except PIDDoesNotExistError:
-        if logger:
-            logger.warning(
-                f"No OAI PID found for {pid_field} '{pid.pid_value}'; nothing to remove."
-            )
+    _delete_entry_pids(pid, pid_field, with_oai=True)
     return None
 
 
 def create_doc(data, skip_files, logger=None):
     """Creates a new doc record."""
     id = uuid.uuid4()
+    record = OpenDataRecord.create(data, "slug", id_=id)
     cernopendata_docid_minter(id, data)
-    record = Record.create(data, id_=id)
     return record
 
 
 def update_doc_or_glossary(pid, data, skip_files, logger=None):
     """Updates the given doc/glossary record."""
-    record = Record.get_record(pid.object_uuid)
+    record = OpenDataRecord.get_record(pid.object_uuid)
+    identity = _entry_identity(record)
     # This is to ensure that fields that do not appear in the new data
     # are not just maintained from the previous version
     for k in list(record.keys()):
         del record[k]
     record.update(data)
+    record.update(identity)
     return record
 
 
 def delete_doc_or_glossary(pid, pid_field, logger=None):
     """Deletes a document or a glossary term."""
     try:
-        record = Record.get_record(pid.object_uuid)
+        record = OpenDataRecord.get_record(pid.object_uuid)
         record.delete()
     except NoResultFound:
-        if logger:
-            logger.warning(
-                f"No record found for {pid_field} '{pid.pid_value}'; "
-                "removing the orphaned PID."
-            )
+        logger.warning(
+            f"No record found for {pid_field} '{pid.pid_value}'; "
+            "removing the orphaned PID."
+        )
 
-    pid = PersistentIdentifier.get(pid_field, str(pid.pid_value))
-    db.session.delete(pid)
+    _delete_entry_pids(pid, pid_field)
 
 
 def create_glossary_term(data, skip_files, logger=None):
     """Creates a new glossary term record."""
     id = uuid.uuid4()
+    # Let's create the object first, to get the version
+    record = OpenDataRecord.create(data, "anchor", id_=id)
     cernopendata_termid_minter(id, data)
-    record = Record.create(data, id_=id)
     return record
 
 
@@ -330,6 +380,38 @@ def _get_list_of_fixture_files(files, type, logger):
     return get_jsons_from_dir(data_dir)
 
 
+def _check_or_create_new_version(create_function, data, pid_object, pid_object_concept):
+    """This function compares the current record with the provided data.
+
+    If they are not the same, it creates a new version.
+    """
+    record = OpenDataRecord.get_record(pid_object.object_uuid)
+    diff = DeepDiff(
+        data,
+        record.dumps(),
+        # The version and the OAI identifier are added when the entry is
+        # created, so a fixture file that does not have them is not different
+        exclude_paths=["root['version']", "root['pids']"],
+        exclude_regex_paths=[r".*\['_.*'\]", "availability", "files"],
+    )
+    if not diff:
+        return True, None, None
+    # The number of the new version follows the entry that is being replaced,
+    # and not the fixture file, where it is optional
+    index = record.version_index + 1
+    data["_concept_parent"] = record.concept_parent or pid_object_concept.pid_value
+    data["version"] = index
+    data["_versions"] = {"index": index, "is_latest": True}
+    record.setdefault("_versions", {})["is_latest"] = False
+    record.commit()
+    new_record = create_function(data, None)
+    if not new_record:
+        return False, None, None
+    # And let's update the PID to point to this one
+    pid_object_concept.object_uuid = new_record.id
+    return (True, new_record, record)
+
+
 def _process_fixture_files(
     files,
     entry_type,
@@ -341,9 +423,8 @@ def _process_fixture_files(
     update_function=update_record,
     create_function=create_record,
     delete_function=delete_record,
-    logger=None,
 ):
-    logger = logging.getLogger(__name__) if not logger else logger
+    logger = setup_cli_logger()
     if mode not in MODE_OPTIONS:
         logger.error(
             f"Error: mode '{mode}' not understood. Available options are '{MODE_OPTIONS}'"
@@ -351,13 +432,19 @@ def _process_fixture_files(
         return
     indexer = RecordIndexer()
     schema = current_app.extensions["invenio-jsonschemas"].path_to_url(schema_name)
-    verbose = logger.getEffectiveLevel() == logging.DEBUG
 
     record_json = _get_list_of_fixture_files(files, entry_type, logger)
 
     i = 1
     total_files = len(record_json)
-    statistics = {"inserted": 0, "updated": 0, "error": 0, "skipped": 0, "deleted": 0}
+    statistics = {
+        "inserted": 0,
+        "updated": 0,
+        "error": 0,
+        "skipped": 0,
+        "deleted": 0,
+        "new_version": 0,
+    }
     for filename in record_json:
         logger.info(f"Loading records from {filename} ({i}/{total_files})...")
         i += 1
@@ -368,17 +455,20 @@ def _process_fixture_files(
                 if not pid:
                     continue
                 logger.info(f"==> Processing {entry_type} {pid}")
-                if verbose:
-                    logger.info(f"  -> Detected DOI {data.get('doi')}")
+                logger.debug(f"  -> Detected DOI {data.get('doi')}")
                 data["$schema"] = schema
+                old_record = None
                 try:
-                    pid_object = PersistentIdentifier.get(pid_field, pid)
+                    # This should be the pid of the concept
+                    pid_object_concept = PersistentIdentifier.get(pid_field, pid)
+                    parent = OpenDataRecord.get_record(pid_object_concept.object_uuid)
+                    pid_object = PersistentIdentifier.get(pid_field, parent.pid_value)
                     if mode == "insert":
                         logger.error(
                             f"==> {entry_type.capitalize()} {pid} exists already; cannot insert it."
                         )
                         statistics["error"] += 1
-                        return statistics
+                        break
                     if mode == "insert-or-skip":
                         logger.warning(
                             f"==> {entry_type.capitalize()} {pid} already exists... skipping"
@@ -388,8 +478,22 @@ def _process_fixture_files(
                     if mode in ("delete", "delete-or-skip"):
                         record = delete_function(pid_object, pid_field)
                         action = "deleted"
+                    elif mode == "new-version-or-skip":
+                        status, record, old_record = _check_or_create_new_version(
+                            create_function, data, pid_object, pid_object_concept
+                        )
+                        if not status:
+                            statistics["error"] += 1
+                            break
+                        if not record:
+                            statistics["skipped"] += 1
+                            continue
+                        action = "new_version"
                     else:
-                        record = update_function(pid_object, data, skip_files, logger)
+                        record = update_function(pid_object, data, skip_files)
+                        if not record:
+                            statistics["error"] += 1
+                            break
                         action = "updated"
                 except PIDDoesNotExistError:
                     if mode in ("replace", "delete", "delete-or-skip"):
@@ -400,7 +504,9 @@ def _process_fixture_files(
                         if mode == "delete-or-skip":
                             continue
                         return statistics
-                    record = create_function(data, skip_files, logger)
+                    record = create_function(data, skip_files)
+                    if not record:
+                        return statistics
                     action = "inserted"
                 try:
                     if record:
@@ -410,20 +516,23 @@ def _process_fixture_files(
                 except Exception as e:
                     logger.error(f"==> There was an exception during the commit: {e}")
                     statistics["error"] += 1
-                    return statistics
+                    break
                 logger.info(f"==> {entry_type.capitalize()} {pid} {action}")
                 if record:
                     indexer.index(record)
+                if old_record:
+                    indexer.index(old_record)
                 db.session.expunge_all()
     return statistics
 
 
-def _log_statistics(statistics, type, start_time, logger):
+def _log_statistics(statistics, type, start_time):
+    logger = setup_cli_logger()
     total_records = sum([value for value in statistics.values()])
-    logger.info(
-        f"Processed {total_records} {type} ({statistics['inserted']} created, {statistics['updated']} updated, "
-        f"{statistics['error']} error, {statistics['skipped']} skipped, {statistics['deleted']} deleted))"
+    stats_str = ", ".join(
+        f"{key}={value}" for key, value in statistics.items() if value != 0
     )
+    logger.info(f"Processed {total_records} {type} ({stats_str})")
     end_time = time.time()
     duration_seconds = end_time - start_time
     records_per_second = total_records / duration_seconds if duration_seconds > 0 else 0
@@ -471,6 +580,10 @@ def records(skip_files, files, profile, mode, verbose):
                 f"IGNORING a possibly broken or corrupted record entry in file {filename} ..."
             )
             return False
+        # The PIDs of the records are prefixed with the experiment, so the
+        # recid of the fixture file has to be prefixed as well, both to find
+        # the record and to compare the file with it
+        data["recid"] = prefixed_recid(data["recid"], data.get("experiment"))
         return data["recid"]
 
     result = _process_fixture_files(
@@ -484,7 +597,6 @@ def records(skip_files, files, profile, mode, verbose):
         update_function=update_record,
         create_function=create_record,
         delete_function=delete_record,
-        logger=logger,
     )
 
     if profile:
@@ -495,7 +607,7 @@ def records(skip_files, files, profile, mode, verbose):
         ps.print_stats()
         print(s.getvalue())
 
-    _log_statistics(result, "records", start_time, logger)
+    _log_statistics(result, "records", start_time)
 
 
 @fixtures.command()
@@ -519,7 +631,7 @@ def records(skip_files, files, profile, mode, verbose):
 def glossary(files, mode, verbose):
     """Load glossary term records."""
     start_time = time.time()
-    logger = setup_cli_logger(verbose)
+    setup_cli_logger(verbose)
 
     def load_glossary_data(data, filename):
         return data["anchor"]
@@ -535,10 +647,9 @@ def glossary(files, mode, verbose):
         update_function=update_doc_or_glossary,
         create_function=create_glossary_term,
         delete_function=delete_doc_or_glossary,
-        logger=logger,
     )
 
-    _log_statistics(result, "terms", start_time, logger)
+    _log_statistics(result, "terms", start_time)
 
 
 @fixtures.command()
@@ -560,9 +671,9 @@ def glossary(files, mode, verbose):
 @option_verbose
 @with_appcontext
 def docs(files, mode, verbose):
-    """Load demo article records."""
+    """Load the document records."""
     start_time = time.time()
-    logger = setup_cli_logger(verbose)
+    setup_cli_logger(verbose)
 
     def read_doc_content(data, filename):
         assert data["body"]["content"]
@@ -594,10 +705,9 @@ def docs(files, mode, verbose):
         update_function=update_doc_or_glossary,
         create_function=create_doc,
         delete_function=delete_doc_or_glossary,
-        logger=logger,
     )
 
-    _log_statistics(result, "docs", start_time, logger)
+    _log_statistics(result, "docs", start_time)
 
 
 @fixtures.command()
