@@ -17,11 +17,14 @@ def upgrade():
         " WHERE status IS NULL AND finished IS NOT NULL"
     )
     op.execute(
-        "UPDATE cold_requests_metadata"
-        " SET num_failed_transfers = (SELECT count(*) FROM cold_transfers_metadata"
-        " WHERE request_id = cold_requests_metadata.id AND status = 'FAILED'),"
-        " size = (SELECT coalesce(sum(size), 0) FROM cold_transfers_metadata"
-        " WHERE request_id = cold_requests_metadata.id AND status = 'DONE')"
+        "UPDATE cold_requests_metadata AS requests"
+        " SET num_failed_transfers = coalesce(totals.failed, 0), size = coalesce(totals.done_size, 0)"
+        " FROM cold_requests_metadata AS all_requests"
+        " LEFT JOIN (SELECT request_id, count(*) FILTER (WHERE status = 'FAILED') AS failed,"
+        " sum(size) FILTER (WHERE status = 'DONE') AS done_size"
+        " FROM cold_transfers_metadata GROUP BY request_id) AS totals"
+        " ON totals.request_id = all_requests.id"
+        " WHERE requests.id = all_requests.id"
     )
 
 
