@@ -1,5 +1,26 @@
 Changes
 =======
+Version 1.4.0 (released 2026-12-02)
+----------------------------
+- build(python): Moving to python3.14
+- build(greenlet, pytest, xrootd): upgrade version
+- build(local): add local cold storage setup for testing
+- feat(alembic): set up database migrations
+- feat(releases): add button for deleting entries from a release
+- fix(mappings): map file_indices in the record index
+- fix(releases): omit undefined recid in edit record modal title
+- fix(fixtures): Create a new fields for file_indices, instead of using the files,
+    keep cold storage tags when updating records
+- fix(releases): improve validation error messages, revalidate the release after automatic fixes,
+    ensure directory expansion causes no errors
+- fix(oai-pmh): ensure valid identifier element is included
+- fix(cold): check files before creating a request, handle failures to connect to FTS and storage,
+    ensure requests are not completed if files are not transferred,
+    ensure no duplicate transfer requests, improve transfer completion email body
+- fix(ui): improve record filter in the transfer requests table, add loading spinner to files and indexes section
+- perf(cold): improve resiliency of cold storage pipeline
+- perf(migration): optimise cold transfer status fix
+- refactor(cold): remove unused FileObjectCold class
 
 Version 1.3.0 (released 2026-10-13)
 ----------------------------
