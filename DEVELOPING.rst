@@ -42,6 +42,17 @@ development or for pull request integration purposes. A usage example:
    $ firefox http://0.0.0.0:8000/
    $ docker compose -f docker-compose-dev.yml down -v
 
+The ``Dockerfile`` builds in several stages. Everything that needs a compiler
+or development headers -- Boost.Python, the gfal2 Python bindings, the
+virtualenv and the webpack bundles -- is built in a ``builder`` stage that is
+then discarded; the image that ships is plain Debian with only the runtime
+libraries, and Python and the build products copied in from the builder.
+``docker-compose-dev.yml`` builds the ``dev`` target, which adds Node, pnpm,
+``uv`` and the webpack build tree on top, so that commands such as
+``cernopendata webpack run start`` keep working inside the container. Plain
+``docker compose build`` builds the slim ``production`` target, which has none
+of those.
+
 If you want to simulate production-like deployment conditions locally, please
 use the ``docker-compose.yml`` configuration. This is useful for tuning overall
 system performance such as reverse proxy caching. The source code directory
@@ -227,7 +238,9 @@ Working with UI packages
 ------------------------
 
 When working on UI packages that have JavaScript and CSS files, you can have
-"live editing" by running the following command on a new terminal:
+"live editing" by running the following command on a new terminal. It needs the
+JavaScript tool-chain, so the container has to come from the ``dev`` target,
+i.e. be started through ``docker-compose-dev.yml``:
 
 .. code-block:: console
 

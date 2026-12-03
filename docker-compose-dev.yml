@@ -25,6 +25,11 @@
 services:
   web:
     restart: "unless-stopped"
+    # The `dev` stage of the Dockerfile adds Node, pnpm and the webpack build
+    # tree on top of the slim runtime, so that `cernopendata webpack run
+    # start` works inside the container (see DEVELOPING.rst).
+    build:
+      target: dev
     command: bash -c "/code/scripts/start-server-debug.sh"
     environment:
       - DEBUG=True
