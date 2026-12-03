@@ -1,5 +1,10 @@
 Changes
 =======
+
+Version 1.4.1 (released 2026-12-03)
+----------------------------
+- fix(migration): remove unnecessary query
+
 Version 1.4.0 (released 2026-12-02)
 ----------------------------
 - build(python): Moving to python3.14
