@@ -41,12 +41,6 @@ except FileNotFoundError:
     version = None
 
 
-def xrootd_version():
-    """Reads the xrootd version from environment."""
-    xrootd = os.getenv("XROOTD_VERSION")
-    return f"=={xrootd}" if xrootd else ""
-
-
 tests_require = [
     "pytest-mock>=3.15.1,<4.0.0",
     "check-manifest>=0.25",
@@ -131,8 +125,12 @@ install_requires = [
     # "'EntryPoints' object has no attribute 'get'" before the worker starts.
     # 5.3+ fixes it; invenio-celery caps celery at <5.5.
     "celery>=5.4,<5.5",
-    # Automatically pin XRootD consistently with Dockerfile
-    "xrootd" + xrootd_version(),
+    # XRootD comes from the pip wheel, which is self-contained: it bundles
+    # libXrdCl and friends under site-packages, so nothing has to match a
+    # system package. Debian's python3-xrootd is built for the distro
+    # interpreter and cannot be imported by Python 3.14, so it is not an
+    # option. Pinned exactly, because the wheel ships binaries.
+    "xrootd==5.9.9",
     "gevent==25.8.2",
     "greenlet>=3.5.6,<4",
     "zope.event==5.0",
