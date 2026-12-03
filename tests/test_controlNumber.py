@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+import logging
 
 import pytest
 from invenio_pidstore.errors import PIDDoesNotExistError
@@ -50,7 +50,7 @@ def test_update_doc(app, database):
         PersistentIdentifier.get("termid", "dummy_anchor")
 
 
-def test_delete_term_already_gone(app, database):
+def test_delete_term_already_gone(app, database, caplog):
     """Deleting a glossary term whose record is already gone."""
     data = {
         "anchor": "orphaned_anchor",
@@ -65,10 +65,10 @@ def test_delete_term_already_gone(app, database):
     Record.get_record(pid_object.object_uuid).delete()
     database.session.commit()
 
-    logger = MagicMock()
-    delete_doc_or_glossary(pid_object, "termid", logger=logger)
+    with caplog.at_level(logging.WARNING, logger="cernopendata"):
+        delete_doc_or_glossary(pid_object, "termid")
     database.session.commit()
 
-    assert "orphaned_anchor" in logger.warning.call_args[0][0]
+    assert "orphaned_anchor" in caplog.text
     with pytest.raises(PIDDoesNotExistError):
         PersistentIdentifier.get("termid", "orphaned_anchor")
