@@ -71,10 +71,18 @@ def task_indices(app, search):
             },
         ),
     ]:
-        if not search.indices.exists(index=index):
-            search.indices.create(
-                index=index, body={"mappings": {"properties": properties}}
-            )
+        # These indices are not registered with Invenio, so the ``search``
+        # fixture does not clean them up. Recreate them from scratch, otherwise
+        # documents left behind by an earlier run make the tests non-idempotent.
+        search.indices.delete(index=index, ignore=[404])
+        search.indices.create(
+            index=index, body={"mappings": {"properties": properties}}
+        )
+
+    yield
+
+    for index in (mapping_index, dark_index):
+        search.indices.delete(index=index, ignore=[404])
 
 
 def test_process_eos_dump(app, database, search, location, mock_eos_dump):
