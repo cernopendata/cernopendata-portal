@@ -85,7 +85,7 @@
         {% endif %}
         {% if record.keywords %}
            {% for keyword in record.keywords %}
-              <a class="ui tiny label dark-blue" href="/search?f=keywords:{{ keyword }}"> {{ keyword | capitalize }}</a>
+              <a class="ui tiny label dark-blue" href="/search?f=keywords:{{ keyword }}"> {{ keyword }}</a>
            {% endfor %}
         {% endif %}
         {% for exp in record.experiment %}
