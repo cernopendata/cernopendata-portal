@@ -71,10 +71,19 @@ def task_indices(app, search):
             },
         ),
     ]:
-        if not search.indices.exists(index=index):
-            search.indices.create(
-                index=index, body={"mappings": {"properties": properties}}
-            )
+        # These indices are not registered in invenio-search, so they are not
+        # handled by the 'search' fixture: they are recreated here to make sure
+        # that no document from a previous run is left behind.
+        if search.indices.exists(index=index):
+            search.indices.delete(index=index)
+        search.indices.create(
+            index=index, body={"mappings": {"properties": properties}}
+        )
+
+    yield
+
+    for index in (mapping_index, dark_index):
+        search.indices.delete(index=index, ignore=[404])
 
 
 def test_process_eos_dump(app, database, search, location, mock_eos_dump):
@@ -99,6 +108,8 @@ def test_process_eos_dump(app, database, search, location, mock_eos_dump):
 
     create_record(data, False)
     db.session.commit()
+    # The recid of the record gets prefixed with the experiment on creation.
+    recid = data["recid"]
 
     mapping_index = f"{app.config['SEARCH_INDEX_PREFIX']}records-recid_mapping"
     dark_index = f"{app.config['SEARCH_INDEX_PREFIX']}dark-files"
@@ -111,7 +122,7 @@ def test_process_eos_dump(app, database, search, location, mock_eos_dump):
         mapping_id = _path_to_id(path)
         assert search.exists(index=mapping_index, id=mapping_id)
         result = search.get(index=mapping_index, id=mapping_id)
-        assert result["_source"]["recid"] == "1114"
+        assert result["_source"]["recid"] == recid
         assert "last_accessed" in result["_source"]
 
         # Verify dark_file was added to dark-files index
@@ -142,7 +153,7 @@ def test_process_eos_dump(app, database, search, location, mock_eos_dump):
         assert not search.exists(index=dark_index, id=dark_file_id)
         assert search.exists(index=mapping_index, id=dark_file_id)
         result = search.get(index=mapping_index, id=dark_file_id)
-        assert result["_source"]["recid"] == "1114"
+        assert result["_source"]["recid"] == recid
 
 
 def test_process_eos_dump_last_accessed_update(app, search, mock_eos_dump):
