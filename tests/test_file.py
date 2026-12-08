@@ -23,6 +23,7 @@
 # as an Intergovernmental Organization or submit itself to any jurisdiction.
 
 import json
+import logging
 from unittest.mock import MagicMock
 
 import pytest
@@ -141,14 +142,13 @@ def test_file(app, database, search, monkeypatch):
         PersistentIdentifier.get("oai", f"oai:cernopendata.cern:{data['recid']}")
 
 
-@pytest.mark.parametrize("recid,use_logger", [("1115", False), ("1116", True)])
-def test_delete_record_already_gone(app, database, recid, use_logger):
+def test_delete_record_already_gone(app, database, caplog):
     """Deleting a record whose record and OAI PID are already gone."""
     data = {
         "$schema": app.extensions["invenio-jsonschemas"].path_to_url(
             "records/record-v1.0.0.json"
         ),
-        "recid": recid,
+        "recid": "1115",
         "date_published": "2024",
         "experiment": ["ALICE"],
         "publisher": "CERN Open Data Portal",
@@ -166,11 +166,12 @@ def test_delete_record_already_gone(app, database, recid, use_logger):
     )
     database.session.commit()
 
-    logger = MagicMock() if use_logger else None
-    delete_record(pid, "recid", logger=logger)
+    with caplog.at_level(logging.WARNING, logger="cernopendata"):
+        delete_record(pid, "recid")
     database.session.commit()
 
-    if use_logger:
-        assert logger.warning.call_count == 2
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 2
+    assert all(data["recid"] in r.getMessage() for r in warnings)
     with pytest.raises(PIDDoesNotExistError):
         PersistentIdentifier.get("recid", data["recid"])

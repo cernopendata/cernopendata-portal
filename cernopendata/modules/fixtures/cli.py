@@ -54,18 +54,34 @@ MODE_OPTIONS = [
 ]
 
 
+PACKAGE_LOGGER_NAME = "cernopendata"
+
+logger = logging.getLogger(__name__)
+"""Logger of this module.
+
+Handlers are attached to the package logger by :func:`setup_cli_logger`; every
+other module simply asks for its own logger, so there is no need to pass one
+around as an argument.
+"""
+
+
 def setup_cli_logger(verbose=False):
-    """Sets up a dedicated logger for CLI commands."""
-    logger = logging.getLogger("cli_logger")
-    if not logger.handlers:
+    """Attach a console handler to the package logger for CLI commands.
+
+    The handler is only added once per process, but the level is refreshed on
+    every call, so that ``--verbose`` is honoured by each command of a chained
+    invocation.
+    """
+    package_logger = logging.getLogger(PACKAGE_LOGGER_NAME)
+    if not package_logger.handlers:
         handler = logging.StreamHandler()
         formatter = logging.Formatter(
             "%(asctime)s [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S"
         )
         handler.setFormatter(formatter)
-        logger.addHandler(handler)
-        logger.setLevel(logging.DEBUG if verbose else logging.INFO)
-    return logger
+        package_logger.addHandler(handler)
+    package_logger.setLevel(logging.DEBUG if verbose else logging.INFO)
+    return package_logger
 
 
 option_verbose = click.option(
@@ -103,10 +119,9 @@ def _collect_cold_tags(record):
     return cold_tags
 
 
-def _handle_record_files(record, data, logger=None, cold_tags=None):
+def _handle_record_files(record, data, cold_tags=None):
     """Handles record files."""
     # let's make a copy of files, since we might change it
-    logger = logging.getLogger(__name__) if not logger else logger
     real_files = []
     if "files" not in data and "file_indices" not in data:
         if "distribution" in record and "availability" in record["distribution"]:
@@ -173,7 +188,6 @@ def _handle_record_files(record, data, logger=None, cold_tags=None):
                 record,
                 f,
                 description=file_index.get("description", filename),
-                logger=logger,
                 cold_tags=cold_tags,
             )
             f.delete()
@@ -188,18 +202,18 @@ def _handle_record_files(record, data, logger=None, cold_tags=None):
     record.check_availability()
 
 
-def create_record(data, skip_files, logger=None):
+def create_record(data, skip_files):
     """Creates a new record."""
     id = uuid.uuid4()
     cernopendata_recid_minter(id, data)
     record = RecordFilesWithIndex.create(data, id_=id, with_bucket=not skip_files)
     if not skip_files:
-        _handle_record_files(record, data, logger)
+        _handle_record_files(record, data)
 
     return record
 
 
-def update_record(pid, data, skip_files, logger=None):
+def update_record(pid, data, skip_files):
     """Updates the given record."""
     record = RecordFilesWithIndex.get_record(pid.object_uuid)
     file_keys = ["files", "_files", "file_indices", "_file_indices"]
@@ -224,13 +238,13 @@ def update_record(pid, data, skip_files, logger=None):
     else:
         record.update(data)
     if not skip_files:
-        _handle_record_files(record, data, logger, cold_tags)
+        _handle_record_files(record, data, cold_tags)
         record.update(data)
         db.session.commit()
     return record
 
 
-def delete_record(pid, pid_field, logger=None):
+def delete_record(pid, pid_field):
     """Deletes a record, including its pid and all the buckets and files."""
     try:
         record = RecordFilesWithIndex.get_record(pid.object_uuid)
@@ -240,11 +254,10 @@ def delete_record(pid, pid_field, logger=None):
         FileIndexMetadata.delete_by_record(record=record)
         record.delete()
     except NoResultFound:
-        if logger:
-            logger.warning(
-                f"No record found for {pid_field} '{pid.pid_value}'; "
-                "removing the orphaned PID."
-            )
+        logger.warning(
+            f"No record found for {pid_field} '{pid.pid_value}'; "
+            "removing the orphaned PID."
+        )
 
     pid = PersistentIdentifier.get(pid_field, str(pid.pid_value))
     db.session.delete(pid)
@@ -254,14 +267,13 @@ def delete_record(pid, pid_field, logger=None):
         )
         db.session.delete(oai_pid)
     except PIDDoesNotExistError:
-        if logger:
-            logger.warning(
-                f"No OAI PID found for {pid_field} '{pid.pid_value}'; nothing to remove."
-            )
+        logger.warning(
+            f"No OAI PID found for {pid_field} '{pid.pid_value}'; nothing to remove."
+        )
     return None
 
 
-def create_doc(data, skip_files, logger=None):
+def create_doc(data, skip_files):
     """Creates a new doc record."""
     id = uuid.uuid4()
     cernopendata_docid_minter(id, data)
@@ -269,7 +281,7 @@ def create_doc(data, skip_files, logger=None):
     return record
 
 
-def update_doc_or_glossary(pid, data, skip_files, logger=None):
+def update_doc_or_glossary(pid, data, skip_files):
     """Updates the given doc/glossary record."""
     record = Record.get_record(pid.object_uuid)
     # This is to ensure that fields that do not appear in the new data
@@ -280,23 +292,22 @@ def update_doc_or_glossary(pid, data, skip_files, logger=None):
     return record
 
 
-def delete_doc_or_glossary(pid, pid_field, logger=None):
+def delete_doc_or_glossary(pid, pid_field):
     """Deletes a document or a glossary term."""
     try:
         record = Record.get_record(pid.object_uuid)
         record.delete()
     except NoResultFound:
-        if logger:
-            logger.warning(
-                f"No record found for {pid_field} '{pid.pid_value}'; "
-                "removing the orphaned PID."
-            )
+        logger.warning(
+            f"No record found for {pid_field} '{pid.pid_value}'; "
+            "removing the orphaned PID."
+        )
 
     pid = PersistentIdentifier.get(pid_field, str(pid.pid_value))
     db.session.delete(pid)
 
 
-def create_glossary_term(data, skip_files, logger=None):
+def create_glossary_term(data, skip_files):
     """Creates a new glossary term record."""
     id = uuid.uuid4()
     cernopendata_termid_minter(id, data)
@@ -309,7 +320,7 @@ def fixtures():
     """Automate site bootstrap process and testing."""
 
 
-def _get_list_of_fixture_files(files, type, logger):
+def _get_list_of_fixture_files(files, type):
     """Return the list of files that should be loaded."""
     data_dir = None
     if files:
@@ -341,9 +352,7 @@ def _process_fixture_files(
     update_function=update_record,
     create_function=create_record,
     delete_function=delete_record,
-    logger=None,
 ):
-    logger = logging.getLogger(__name__) if not logger else logger
     if mode not in MODE_OPTIONS:
         logger.error(
             f"Error: mode '{mode}' not understood. Available options are '{MODE_OPTIONS}'"
@@ -351,9 +360,8 @@ def _process_fixture_files(
         return
     indexer = RecordIndexer()
     schema = current_app.extensions["invenio-jsonschemas"].path_to_url(schema_name)
-    verbose = logger.getEffectiveLevel() == logging.DEBUG
 
-    record_json = _get_list_of_fixture_files(files, entry_type, logger)
+    record_json = _get_list_of_fixture_files(files, entry_type)
 
     i = 1
     total_files = len(record_json)
@@ -368,8 +376,7 @@ def _process_fixture_files(
                 if not pid:
                     continue
                 logger.info(f"==> Processing {entry_type} {pid}")
-                if verbose:
-                    logger.info(f"  -> Detected DOI {data.get('doi')}")
+                logger.debug(f"  -> Detected DOI {data.get('doi')}")
                 data["$schema"] = schema
                 try:
                     pid_object = PersistentIdentifier.get(pid_field, pid)
@@ -389,7 +396,7 @@ def _process_fixture_files(
                         record = delete_function(pid_object, pid_field)
                         action = "deleted"
                     else:
-                        record = update_function(pid_object, data, skip_files, logger)
+                        record = update_function(pid_object, data, skip_files)
                         action = "updated"
                 except PIDDoesNotExistError:
                     if mode in ("replace", "delete", "delete-or-skip"):
@@ -400,7 +407,7 @@ def _process_fixture_files(
                         if mode == "delete-or-skip":
                             continue
                         return statistics
-                    record = create_function(data, skip_files, logger)
+                    record = create_function(data, skip_files)
                     action = "inserted"
                 try:
                     if record:
@@ -418,7 +425,7 @@ def _process_fixture_files(
     return statistics
 
 
-def _log_statistics(statistics, type, start_time, logger):
+def _log_statistics(statistics, type, start_time):
     total_records = sum([value for value in statistics.values()])
     logger.info(
         f"Processed {total_records} {type} ({statistics['inserted']} created, {statistics['updated']} updated, "
@@ -456,7 +463,7 @@ def _log_statistics(statistics, type, start_time, logger):
 def records(skip_files, files, profile, mode, verbose):
     """Load all records."""
     start_time = time.time()
-    logger = setup_cli_logger(verbose)
+    setup_cli_logger(verbose)
     if profile:
         import cProfile
         import pstats
@@ -484,7 +491,6 @@ def records(skip_files, files, profile, mode, verbose):
         update_function=update_record,
         create_function=create_record,
         delete_function=delete_record,
-        logger=logger,
     )
 
     if profile:
@@ -495,7 +501,7 @@ def records(skip_files, files, profile, mode, verbose):
         ps.print_stats()
         print(s.getvalue())
 
-    _log_statistics(result, "records", start_time, logger)
+    _log_statistics(result, "records", start_time)
 
 
 @fixtures.command()
@@ -519,7 +525,7 @@ def records(skip_files, files, profile, mode, verbose):
 def glossary(files, mode, verbose):
     """Load glossary term records."""
     start_time = time.time()
-    logger = setup_cli_logger(verbose)
+    setup_cli_logger(verbose)
 
     def load_glossary_data(data, filename):
         return data["anchor"]
@@ -535,10 +541,9 @@ def glossary(files, mode, verbose):
         update_function=update_doc_or_glossary,
         create_function=create_glossary_term,
         delete_function=delete_doc_or_glossary,
-        logger=logger,
     )
 
-    _log_statistics(result, "terms", start_time, logger)
+    _log_statistics(result, "terms", start_time)
 
 
 @fixtures.command()
@@ -562,7 +567,7 @@ def glossary(files, mode, verbose):
 def docs(files, mode, verbose):
     """Load demo article records."""
     start_time = time.time()
-    logger = setup_cli_logger(verbose)
+    setup_cli_logger(verbose)
 
     def read_doc_content(data, filename):
         assert data["body"]["content"]
@@ -594,10 +599,9 @@ def docs(files, mode, verbose):
         update_function=update_doc_or_glossary,
         create_function=create_doc,
         delete_function=delete_doc_or_glossary,
-        logger=logger,
     )
 
-    _log_statistics(result, "docs", start_time, logger)
+    _log_statistics(result, "docs", start_time)
 
 
 @fixtures.command()
@@ -612,7 +616,7 @@ def pids():
     from invenio_pidstore.models import PersistentIdentifier, PIDStatus
     from invenio_records.models import RecordMetadata
 
-    logger = setup_cli_logger()
+    setup_cli_logger()
     recids = [r.id for r in RecordMetadata.query.all()]
     db.session.expunge_all()
 
