@@ -25,6 +25,11 @@
 services:
   web:
     restart: "unless-stopped"
+    # The `dev` stage of the Dockerfile adds Node, pnpm and the webpack build
+    # tree on top of the slim runtime, so that `cernopendata webpack run
+    # start` works inside the container (see DEVELOPING.rst).
+    build:
+      target: dev
     command: bash -c "/code/scripts/start-server-debug.sh"
     environment:
       - DEBUG=True
@@ -61,3 +66,23 @@ services:
       - ./:/code/
       - ./data/uploads:/opt/invenio/var/instance/static/upload
       - ./data/cold:/opt/invenio/var/instance/cold
+
+  assets:
+    # The same `dev` image as `web`: the slim production image has no Node, so
+    # the webpack watcher can only run here.
+    build:
+      context: .
+      target: dev
+    image: cernopendata/web
+    command: bash -c "/code/scripts/start-server-debug.sh assets"
+    environment:
+      # DEBUG is what makes invenio-assets collect the sources of the bundles
+      # as links into /code, instead of copying them.
+      - DEBUG=True
+      # Webpack watches the file events of inotify, which never arrive for a
+      # change made on the host through the bind mount of /code, so it has to
+      # compare the modification times of the files instead.
+      - WATCHPACK_POLLING=1000
+    volumes:
+      - ./:/code/
+      - web_data:/opt/invenio/var/instance/static

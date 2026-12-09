@@ -1,7 +1,17 @@
-.venv
+# Local build and editor state; none of it belongs in the image, and most of
+# it (node_modules in particular) is large enough to dominate the layer that
+# copies the sources in.
+.coverage
+.eggs
+.git
 .idea
+.pytest_cache
+.venv
 .vscode
-__pycache__
-*.pyc
-*.pyo
-*.egg-info
+celerybeat-schedule
+coverage.xml
+**/__pycache__
+**/*.egg-info
+**/*.pyc
+**/*.pyo
+**/node_modules

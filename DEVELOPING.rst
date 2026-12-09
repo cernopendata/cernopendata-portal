@@ -42,6 +42,27 @@ development or for pull request integration purposes. A usage example:
    $ firefox http://0.0.0.0:8000/
    $ docker compose -f docker-compose-dev.yml down -v
 
+The ``Dockerfile`` builds in several stages. Everything that needs a compiler
+or development headers -- Boost.Python, the gfal2 Python bindings, the
+virtualenv and the webpack bundles -- is built in a ``builder`` stage that is
+then discarded; the image that ships is plain Debian with only the runtime
+libraries, and Python and the build products copied in from the builder.
+``docker-compose-dev.yml`` builds the ``dev`` target, which adds Node, pnpm,
+``uv`` and the webpack build tree on top, so that the webpack commands keep
+working inside the container. Plain ``docker compose build`` builds the slim
+``production`` target, which has none of those.
+
+Both halves of the "live editing" need a watcher that compares the
+modification times of the files, because the file events of inotify do not
+cross the bind mount of the sources: inside the container the watches are
+created, but a change made on the host delivers no event, so nothing is ever
+detected. The web server is therefore started by ``cernopendata rundev`` (see
+``scripts/start-server-debug.sh``), which runs werkzeug with the reloader that
+stats the sources, rather than the one of watchdog that ``cernopendata run
+--reload`` picks by itself. The JavaScript and the CSS are watched by the
+``assets`` service, for the same reason and with ``WATCHPACK_POLLING``; see
+`Working with UI packages`_.
+
 If you want to simulate production-like deployment conditions locally, please
 use the ``docker-compose.yml`` configuration. This is useful for tuning overall
 system performance such as reverse proxy caching. The source code directory
@@ -226,19 +247,36 @@ cache content, you can run:
 Working with UI packages
 ------------------------
 
-When working on UI packages that have JavaScript and CSS files, you can have
-"live editing" by running the following command on a new terminal:
+The JavaScript and the CSS of the UI packages are watched by the ``assets``
+service, which comes up with the rest of the development stack, so their "live
+editing" needs no command of your own. It needs the JavaScript tool-chain, so
+like ``web`` it is built from the ``dev`` target. Its output is worth keeping
+on a terminal of its own, since it is where a failed build is reported:
 
 .. code-block:: console
 
-   $ docker exec -i -t cernopendata-portal-web-1 cernopendata webpack run start
+   $ docker compose -f docker-compose.yml -f docker-compose-dev.yml logs -f assets
 
-Keep in mind that you need to recreate the ``package.json`` when adding or
-removing dependencies:
+An edit is rebuilt in a few seconds and a reload of the page shows it. Neither
+``invenio collect`` nor a restart of the web server is needed: webpack writes
+into the ``static`` volume that ``web`` serves, and the manifest is read again
+on every render.
+
+On start the service collects the sources of the bundles into the webpack
+project again. While ``DEBUG`` is set they are collected as links into
+``/code``, which is what lets webpack watch the sources themselves, but the
+collection never replaces a file that already exists, and the image was built
+with copies. The service therefore removes the collected directories first and
+leaves ``node_modules`` alone, so its start costs seconds rather than a full
+install.
+
+Keep in mind that the ``package.json`` of the project has to be written again
+when adding or removing dependencies, which the watcher does not do:
 
 .. code-block:: console
 
-   $ docker exec -i -t cernopendata-portal-web-1 cernopendata webpack clean create
+   $ docker exec -i -t cernopendata-portal-assets-1 cernopendata webpack create install
+   $ docker compose -f docker-compose.yml -f docker-compose-dev.yml restart assets
 
 Working with iSpy visualizer
 ----------------------------
