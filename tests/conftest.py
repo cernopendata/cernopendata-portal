@@ -31,6 +31,9 @@ import pytest
 from aiosmtpd.controller import Controller
 from click.testing import CliRunner
 from invenio_files_rest.models import Location
+from invenio_search.errors import IndexAlreadyExistsError
+from invenio_search.utils import prefix_index
+from sqlalchemy.engine import make_url
 
 from cernopendata.factory import create_app
 
@@ -78,15 +81,20 @@ def instance_path():
 @pytest.fixture(scope="session")
 def env_config(instance_path):
     """Default instance path."""
+    database_url = make_url(os.environ["INVENIO_SQLALCHEMY_DATABASE_URI"])
     os.environ.update(
         APP_INSTANCE_PATH=os.environ.get("INSTANCE_PATH", instance_path),
+        INVENIO_SQLALCHEMY_DATABASE_URI=database_url.set(
+            database=f"{database_url.database}_test"
+        ).render_as_string(hide_password=False),
+        INVENIO_SEARCH_INDEX_PREFIX="test-",
     )
 
     return os.environ
 
 
 @pytest.fixture(scope="session")
-def default_config(instance_path):
+def default_config(instance_path, env_config):
     """Default configuration."""
     # os.environ.update(
     #     INVENIO_INSTANCE_PATH=os.environ.get("INSTANCE_PATH", instance_path),
@@ -168,7 +176,7 @@ def _search_create_indexes(current_search, current_search_client):
 
     try:
         list(current_search.create())
-    except search.RequestError:
+    except (search.RequestError, IndexAlreadyExistsError):
         list(current_search.delete(ignore=[404]))
         list(current_search.create())
     current_search_client.indices.refresh()
@@ -178,7 +186,7 @@ def _search_delete_indexes(current_search):
     """Delete all registered search indexes."""
     list(current_search.delete(ignore=[404]))
     for my_index in current_search.index_templates.keys():
-        current_search.client.indices.delete(my_index, ignore=[404])
+        current_search.client.indices.delete(prefix_index(my_index), ignore=[404])
 
 
 @pytest.fixture(scope="module")

@@ -42,7 +42,10 @@ def test_insert(app, database, search):
     indexer = RecordIndexer()
     done = indexer.index(record)
 
-    assert done["_index"] == "records-glossary-term-v1.0.0"
+    assert (
+        done["_index"]
+        == f"{app.config['SEARCH_INDEX_PREFIX']}records-glossary-term-v1.0.0"
+    )
 
 
 def test_insert_twice(app, database, search):

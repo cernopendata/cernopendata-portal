@@ -142,6 +142,23 @@ On deployed instances, never downgrade below ``c17474edeffe``, the baseline.
 
 To inspect the state of the database, use ``cernopendata alembic current``, ``heads`` or ``branches``.
 
+Running tests
+-------------
+
+Run the test suite inside the ``web`` container, either fully or for a single file or test:
+
+.. code-block:: console
+
+   $ docker exec -i -t cernopendata-portal-web-1 pytest
+   $ docker exec -i -t cernopendata-portal-web-1 pytest tests/test_insert.py
+   $ docker exec -i -t cernopendata-portal-web-1 pytest tests/test_insert.py::test_insert_twice
+
+To run the tests the same way as the CI pipeline, which also reinstalls the package with its test dependencies, use:
+
+.. code-block:: console
+
+   $ docker exec -i -t cernopendata-portal-web-1 ./run-tests.sh --check-pytest
+
 Working with Markdown
 ---------------------
 

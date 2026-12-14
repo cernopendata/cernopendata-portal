@@ -71,10 +71,15 @@ def task_indices(app, search):
             },
         ),
     ]:
-        if not search.indices.exists(index=index):
-            search.indices.create(
-                index=index, body={"mappings": {"properties": properties}}
-            )
+        search.indices.delete(index=index, ignore=[404])
+        search.indices.create(
+            index=index, body={"mappings": {"properties": properties}}
+        )
+
+    yield
+
+    search.indices.delete(index=mapping_index, ignore=[404])
+    search.indices.delete(index=dark_index, ignore=[404])
 
 
 def test_process_eos_dump(app, database, search, location, mock_eos_dump):

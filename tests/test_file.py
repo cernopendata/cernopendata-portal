@@ -67,7 +67,7 @@ def test_file(app, database, search, monkeypatch):
     indexer = RecordIndexer()
     done = indexer.index(record)
 
-    assert done["_index"] == "records-record-v1.0.0"
+    assert done["_index"] == f"{app.config['SEARCH_INDEX_PREFIX']}records-record-v1.0.0"
     with app.test_request_context("/group=1"):
         req = record_file_page(
             None,
