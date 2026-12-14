@@ -1,17 +1,8 @@
 from unittest.mock import MagicMock
 
-import pytest
-
 from cernopendata.modules.releases.validations.image_references import (
     ValidImageReferences,
 )
-
-
-@pytest.fixture
-def images_root(app, tmp_path, monkeypatch):
-    """Override CERNOPENDATA_IMAGES_PATH to a tmp dir."""
-    monkeypatch.setitem(app.config, "CERNOPENDATA_IMAGES_PATH", str(tmp_path))
-    return tmp_path
 
 
 def _doc(content, fmt="md", **extra):
