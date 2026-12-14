@@ -183,6 +183,21 @@ def glossary():
 @blueprint.route("/glossary/json")
 def glossary_json():
     """Fetch glossary json."""
+    import locale
+    import os
+    import sys
+
+    current_app.logger.warning(
+        "ENCODING DEBUG: default=%s filesystem=%s preferred=%s "
+        "utf8_mode=%s LANG=%s LC_ALL=%s PYTHONUTF8=%s",
+        sys.getdefaultencoding(),
+        sys.getfilesystemencoding(),
+        locale.getpreferredencoding(),
+        sys.flags.utf8_mode,
+        os.environ.get("LANG"),
+        os.environ.get("LC_ALL"),
+        os.environ.get("PYTHONUTF8"),
+    )
     filepath = importlib.resources.files("cernopendata.modules.fixtures").joinpath(
         "data/terms/terms.json"
     )
