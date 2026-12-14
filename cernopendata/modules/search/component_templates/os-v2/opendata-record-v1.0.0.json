@@ -230,7 +230,12 @@
           "type": "object"
         },
         "keywords": {
-          "type": "keyword"
+          "type": "keyword",
+          "fields": {
+            "tokens": {
+              "type": "text"
+            }
+          }
         },
         "language": {
           "type": "keyword"
