@@ -413,6 +413,7 @@ CMD uwsgi \
         --module ${UWSGI_WSGI_MODULE} \
         --need-app \
         --processes ${UWSGI_PROCESSES} \
+        --py-utf8-mode \
         --single-interpreter \
         --socket 0.0.0.0:${UWSGI_PORT} \
         --stats /tmp/stats.socket \

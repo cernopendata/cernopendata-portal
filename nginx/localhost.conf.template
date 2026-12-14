@@ -20,6 +20,21 @@ upstream eospublic {
 # Per-client rate limit for the EOS reverse proxy
 limit_req_zone $binary_remote_addr zone=cod_eos:10m rate=50r/s;
 
+# Higher rate limit for trusted IPs
+limit_req_zone $binary_remote_addr zone=cod_eos_trusted:10m rate=200r/s;
+
+map $binary_remote_addr $cod_eos_limit_zone {
+    default       cod_eos;
+    # OpenAire harvester
+    213.135.60.0/24 trusted;
+    146.48.122.0/24 trusted;
+    # EOSC
+    149.156.10.155 trusted;
+    149.156.10.245 trusted;
+    161.53.255.224 trusted;
+    130.59.24.0/22 trusted;
+}
+
 # Disable cache for responses with Content-Length larger than 10000000 bytes:
 # Based on https://forum.nginx.org/read.php?2,253260,253662#msg-253662
 map $upstream_http_content_length $nocache {
@@ -113,7 +128,7 @@ server {
         proxy_read_timeout  3600s;
         proxy_send_timeout  3600s;
 
-        limit_req zone=cod_eos burst=1000 nodelay;
+        limit_req zone=$cod_eos_limit_zone burst=100 nodelay;
         limit_req_status 429;
         error_page 429 = @eos_rate_limit;
     }
