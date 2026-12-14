@@ -59,7 +59,7 @@ from .models import (
     ReleaseStatus,
     ReleaseValidationMetadata,
 )
-from .utils import images_dir
+from .utils import images_dir, published_images_dir
 from .validations import VALIDATIONS
 from .validations.base import Validation
 
@@ -326,8 +326,8 @@ class Release:
         db.session.add(event)
         return event
 
-    def _delete_release_images(self, slug=None):
-        """Remove the images for this release, or only those of one document."""
+    def _delete_draft_images(self, slug=None):
+        """Remove the draft images of this release, or only those of one document."""
         try:
             release_dir = images_dir(self._metadata.id, slug)
         except ValueError as e:
@@ -349,7 +349,7 @@ class Release:
             raise RuntimeError(
                 "Releases can be deleted only if they are in DRAFT or READY"
             )
-        self._delete_release_images()
+        self._delete_draft_images()
         db.session.delete(self._metadata)
         db.session.commit()
 
@@ -404,7 +404,7 @@ class Release:
         db.session.add(self._metadata)
         db.session.commit()
         if collection == "documents" and removed.get("slug"):
-            self._delete_release_images(removed["slug"])
+            self._delete_draft_images(removed["slug"])
         return items
 
     def update_document(self, slug, updated_doc, current_user):
@@ -554,10 +554,13 @@ class Release:
                         f"{record_data['recid']}: {error}"
                     )
 
+        year = datetime.utcnow().year
         for i, doc_data in enumerate(self._metadata.documents or []):
             slug = doc_data.get("slug")
             if not slug:
                 raise RuntimeError(f"Document {i}: missing 'slug' at publish time")
+            if images_dir(self._metadata.id, slug).is_dir():
+                self._publish_document_images(doc_data, slug, year)
             doc_copy = deepcopy(doc_data)
             doc_copy.pop("_source_filename", None)
             doc_copy.pop("prerelease", None)
@@ -572,7 +575,33 @@ class Release:
         self.change_status(ReleaseStatus.PUBLISHED, current_user)
         db.session.add(self._metadata)
         db.session.commit()
+        self._delete_draft_images()
         return errors
+
+    def _publish_document_images(self, doc_data, slug, year):
+        """Copy a document's images to its published folder and rewrite its URLs."""
+        draft_dir = images_dir(self._metadata.id, slug)
+        target_dir = published_images_dir(year, slug)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for source_path in draft_dir.iterdir():
+            if not source_path.is_file():
+                continue
+            target_path = target_dir / source_path.name
+            if target_path.exists():
+                if source_path.read_bytes() != target_path.read_bytes():
+                    raise RuntimeError(
+                        f"Image '{source_path.name}' already exists in {target_dir}"
+                    )
+                continue
+            shutil.copy2(source_path, target_path)
+
+        body = doc_data.get("body")
+        if body and body.get("content"):
+            body["content"] = body["content"].replace(
+                f"/static/upload/draft/{self._metadata.id}/{slug}/",
+                f"/static/upload/published/{year}/{slug}/",
+            )
+            flag_modified(self._metadata, "documents")
 
     def failed_doi_records(self):
         """Records of the release whose DOI registration failed when publishing."""

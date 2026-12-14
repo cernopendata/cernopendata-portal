@@ -83,6 +83,6 @@ class ValidImageReferences(Validation):
         if cleaned_url.startswith("/") and not cleaned_url.startswith("//"):
             return (
                 f"image referenced in body uses an unrecognised local path: {url} "
-                "(use /static/upload/<slug>/<file> for uploaded images)"
+                "(use /static/upload/draft/<release_id>/<slug>/<file> for uploaded images)"
             )
         return None

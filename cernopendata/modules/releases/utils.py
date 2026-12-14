@@ -109,11 +109,26 @@ def curator_experiments():
 def images_dir(release_id, slug=None):
     """Return the images directory of a release, or of one of its documents."""
     release_dir = (
-        Path(current_app.config["CERNOPENDATA_IMAGES_PATH"]).resolve() / str(release_id)
+        Path(current_app.config["CERNOPENDATA_IMAGES_PATH"]).resolve()
+        / "draft"
+        / str(release_id)
     ).resolve()
     if not slug:
         return release_dir
     slug_dir = (release_dir / slug).resolve()
     if release_dir not in slug_dir.parents:
+        raise ValueError(f"Invalid slug '{slug}'")
+    return slug_dir
+
+
+def published_images_dir(year, slug):
+    """Return the images directory of a published document."""
+    year_dir = (
+        Path(current_app.config["CERNOPENDATA_IMAGES_PATH"]).resolve()
+        / "published"
+        / str(year)
+    ).resolve()
+    slug_dir = (year_dir / slug).resolve()
+    if year_dir not in slug_dir.parents:
         raise ValueError(f"Invalid slug '{slug}'")
     return slug_dir

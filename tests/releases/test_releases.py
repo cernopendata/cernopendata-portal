@@ -1016,13 +1016,13 @@ def test_delete_removes_uploaded_images(mocker, tmp_path):
     mock_current_app = mocker.patch("cernopendata.modules.releases.utils.current_app")
     mock_current_app.config = {"CERNOPENDATA_IMAGES_PATH": str(tmp_path)}
 
-    release_dir = tmp_path / "1"
+    release_dir = tmp_path / "draft" / "1"
     (release_dir / "doc-a").mkdir(parents=True)
     (release_dir / "doc-a" / "fig.png").write_bytes(b"a")
     (release_dir / "doc-b").mkdir()
     (release_dir / "doc-b" / "fig.png").write_bytes(b"b")
-    (tmp_path / "2" / "doc-a").mkdir(parents=True)
-    (tmp_path / "2" / "doc-a" / "fig.png").write_bytes(b"other-release")
+    (tmp_path / "draft" / "2" / "doc-a").mkdir(parents=True)
+    (tmp_path / "draft" / "2" / "doc-a" / "fig.png").write_bytes(b"other-release")
 
     metadata = MagicMock()
     metadata.id = 1
@@ -1032,7 +1032,7 @@ def test_delete_removes_uploaded_images(mocker, tmp_path):
     r.delete()
 
     assert not release_dir.exists()
-    assert (tmp_path / "2" / "doc-a" / "fig.png").exists()
+    assert (tmp_path / "draft" / "2" / "doc-a" / "fig.png").exists()
     mock_session.delete.assert_called_once_with(metadata)
     mock_session.commit.assert_called_once()
 
@@ -1042,8 +1042,8 @@ def test_delete_release_images_oserror_logs_and_continues(mocker, tmp_path):
     mock_utils_app = mocker.patch("cernopendata.modules.releases.utils.current_app")
     mock_utils_app.config = {"CERNOPENDATA_IMAGES_PATH": str(tmp_path)}
 
-    release_dir = tmp_path / "1"
-    release_dir.mkdir()
+    release_dir = tmp_path / "draft" / "1"
+    release_dir.mkdir(parents=True)
 
     mocker.patch(
         "cernopendata.modules.releases.api.shutil.rmtree", side_effect=OSError("locked")
@@ -1053,7 +1053,7 @@ def test_delete_release_images_oserror_logs_and_continues(mocker, tmp_path):
     metadata.id = 1
 
     r = Release(metadata)
-    r._delete_release_images()
+    r._delete_draft_images()
 
     mock_current_app.logger.warning.assert_called_once()
     assert release_dir.exists()
@@ -1067,7 +1067,7 @@ def test_delete_release_images_no_directory_does_nothing(mocker, tmp_path):
     metadata.id = 1
 
     r = Release(metadata)
-    r._delete_release_images()
+    r._delete_draft_images()
 
 
 def test_add_records_triggers_validate(mocker):
@@ -1338,7 +1338,7 @@ def test_remove_item_removes_record_and_validates(mocker):
 
     release = Release(metadata)
     mock_validate = mocker.patch.object(release, "validate")
-    mock_delete_images = mocker.patch.object(release, "_delete_release_images")
+    mock_delete_images = mocker.patch.object(release, "_delete_draft_images")
     user = MagicMock()
 
     remaining = release.remove_item("records", 1, user)
@@ -1357,10 +1357,10 @@ def test_remove_item_removes_document_and_its_images(mocker, tmp_path):
     mock_current_app = mocker.patch("cernopendata.modules.releases.utils.current_app")
     mock_current_app.config = {"CERNOPENDATA_IMAGES_PATH": str(tmp_path)}
 
-    (tmp_path / "1" / "doc-a").mkdir(parents=True)
-    (tmp_path / "1" / "doc-a" / "fig.png").write_bytes(b"a")
-    (tmp_path / "1" / "doc-b").mkdir()
-    (tmp_path / "1" / "doc-b" / "fig.png").write_bytes(b"b")
+    (tmp_path / "draft" / "1" / "doc-a").mkdir(parents=True)
+    (tmp_path / "draft" / "1" / "doc-a" / "fig.png").write_bytes(b"a")
+    (tmp_path / "draft" / "1" / "doc-b").mkdir()
+    (tmp_path / "draft" / "1" / "doc-b" / "fig.png").write_bytes(b"b")
 
     metadata = MagicMock()
     metadata.id = 1
@@ -1377,8 +1377,8 @@ def test_remove_item_removes_document_and_its_images(mocker, tmp_path):
     assert metadata.num_docs == 1
     mock_validate.assert_called_once_with(user)
     mock_session.commit.assert_called_once()
-    assert not (tmp_path / "1" / "doc-a").exists()
-    assert (tmp_path / "1" / "doc-b" / "fig.png").exists()
+    assert not (tmp_path / "draft" / "1" / "doc-a").exists()
+    assert (tmp_path / "draft" / "1" / "doc-b" / "fig.png").exists()
 
 
 def test_remove_item_document_without_slug_keeps_release_images(mocker, tmp_path):
@@ -1387,8 +1387,8 @@ def test_remove_item_document_without_slug_keeps_release_images(mocker, tmp_path
     mock_current_app = mocker.patch("cernopendata.modules.releases.utils.current_app")
     mock_current_app.config = {"CERNOPENDATA_IMAGES_PATH": str(tmp_path)}
 
-    (tmp_path / "1" / "doc-a").mkdir(parents=True)
-    (tmp_path / "1" / "doc-a" / "fig.png").write_bytes(b"a")
+    (tmp_path / "draft" / "1" / "doc-a").mkdir(parents=True)
+    (tmp_path / "draft" / "1" / "doc-a" / "fig.png").write_bytes(b"a")
 
     metadata = MagicMock()
     metadata.id = 1
@@ -1400,7 +1400,7 @@ def test_remove_item_document_without_slug_keeps_release_images(mocker, tmp_path
     release.remove_item("documents", 0, MagicMock())
 
     assert metadata.documents == [{"slug": "doc-a"}]
-    assert (tmp_path / "1" / "doc-a" / "fig.png").exists()
+    assert (tmp_path / "draft" / "1" / "doc-a" / "fig.png").exists()
 
 
 def test_delete_release_images_rejects_slug_outside_release(mocker, tmp_path):
@@ -1408,16 +1408,16 @@ def test_delete_release_images_rejects_slug_outside_release(mocker, tmp_path):
     mock_utils_app = mocker.patch("cernopendata.modules.releases.utils.current_app")
     mock_utils_app.config = {"CERNOPENDATA_IMAGES_PATH": str(tmp_path)}
 
-    (tmp_path / "1").mkdir()
-    (tmp_path / "2").mkdir()
+    (tmp_path / "draft" / "1").mkdir(parents=True)
+    (tmp_path / "draft" / "2").mkdir()
 
     metadata = MagicMock()
     metadata.id = 1
 
     release = Release(metadata)
-    release._delete_release_images("../2")
-    release._delete_release_images(".")
+    release._delete_draft_images("../2")
+    release._delete_draft_images(".")
 
-    assert (tmp_path / "1").exists()
-    assert (tmp_path / "2").exists()
+    assert (tmp_path / "draft" / "1").exists()
+    assert (tmp_path / "draft" / "2").exists()
     assert mock_current_app.logger.warning.call_count == 2
