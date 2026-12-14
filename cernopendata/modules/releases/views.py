@@ -703,7 +703,7 @@ def upload_image(experiment, release_id):
             {
                 "filename": filename,
                 "parent_slug": parent_slug,
-                "url": f"/static/upload/{release_id}/{parent_slug}/{filename}",
+                "url": f"/static/upload/draft/{release_id}/{parent_slug}/{filename}",
             }
         )
 
@@ -741,7 +741,7 @@ def list_images(experiment, release_id):
                     {
                         "filename": entry.name,
                         "parent_slug": slug,
-                        "url": f"/static/upload/{release_id}/{slug}/{entry.name}",
+                        "url": f"/static/upload/draft/{release_id}/{slug}/{entry.name}",
                     }
                 )
 
@@ -893,7 +893,7 @@ def rename_image(experiment, release_id, parent_slug, filename):
                 "image": {
                     "filename": safe_new,
                     "parent_slug": parent_slug,
-                    "url": f"/static/upload/{release_id}/{parent_slug}/{safe_new}",
+                    "url": f"/static/upload/draft/{release_id}/{parent_slug}/{safe_new}",
                 },
             }
         )
@@ -920,7 +920,7 @@ def rename_image(experiment, release_id, parent_slug, filename):
             "image": {
                 "filename": safe_new,
                 "parent_slug": parent_slug,
-                "url": f"/static/upload/{release_id}/{parent_slug}/{safe_new}",
+                "url": f"/static/upload/draft/{release_id}/{parent_slug}/{safe_new}",
             },
         }
     )
