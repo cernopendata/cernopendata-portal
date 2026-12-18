@@ -20,10 +20,7 @@ from .service import RequestService, TransferService
 
 logger = logging.getLogger(__name__)
 
-CheckTransfersTask = {
-    "task": "cernopendata.cold_storage.tasks.check_transfers",
-    "schedule": timedelta(minutes=30),
-}
+CheckTransfersTask = {"task": "cernopendata.cold_storage.tasks.check_transfers"}
 
 
 @shared_task
