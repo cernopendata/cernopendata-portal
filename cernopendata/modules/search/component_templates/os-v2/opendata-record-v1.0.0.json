@@ -204,6 +204,9 @@
             "description": {
               "type": "text"
             },
+            "filename": {
+              "type": "keyword"
+            },
             "key": {
               "type": "keyword"
             },
