@@ -5,16 +5,30 @@ cd /code
 if [ "$1"  == "worker" ]; then
   echo "Starting the celery worker"
   celery -A cernopendata.celery worker --beat --loglevel=INFO --concurrency=1
+elif [ "$1" == "assets" ]; then
+  echo "Starting the webpack watcher"
+  # The sources of the bundles are copied into the webpack project when the
+  # image is built, where DEBUG is not set. With DEBUG, invenio-assets collects
+  # them with the link storage instead, so that webpack reads them straight
+  # from /code and a change of the sources needs no new collection. That
+  # storage never replaces a file that exists by a link, so the collected
+  # directories are removed first; `node_modules` is kept, so nothing is
+  # installed again.
+  assets_dir="${INVENIO_INSTANCE_PATH:?}/assets"
+  rm -rf "$assets_dir/js" "$assets_dir/less" "$assets_dir/scss"
+  cernopendata webpack create
+  # WATCHPACK_POLLING is set by the compose file: webpack watches the file
+  # events of inotify, which never arrive for a change made on the host, just
+  # like the reloader of the web server.
+  cernopendata webpack run start
 else
   echo "Starting the web server"
   export INVENIO_CERN_SYNC_KEYCLOAK_BASE_URL=https://auth.cern.ch/
-  # Only watch the application sources. Without these exclusions the reloader
-  # recursively watches the virtualenv and the standard library as well, which
-  # is thousands of inotify watches and overflows the kernel queue
-  # ("Inotify queue overflowed; filesystem events were lost"). Only /code is
-  # bind-mounted for development, so the rest never needs watching.
-  cernopendata run -h 0.0.0.0 --reload \
-    --exclude-patterns "/opt/invenio/src/.venv*:/usr/local/lib/python3*";
+  # Not `cernopendata run --reload`: that one reloads on the file events of
+  # inotify, which never arrive for a change made on the host, so the sources
+  # have to be watched by their modification times instead. `rundev` says why,
+  # and excludes the virtualenv and the standard library from the watch.
+  cernopendata rundev
 fi
 echo "THE WEB SERVICE DIED!!! Let's sleep for a bit to give some time to debug"
 sleep 600
